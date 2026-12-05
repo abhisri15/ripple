@@ -1,18 +1,75 @@
 modules:
+  # ---------- UI ----------
   jira:issuePanel:
-    - key: ripple-hello-world-issue-panel
-      resource: main
+    - key: ripple-issue-panel
+      resource: issue-panel
       resolver:
         function: resolver
       render: native
-      title: ripple
+      title: Ripple
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:adminPage:
+    - key: ripple-lab
+      resource: lab
+      resolver:
+        function: resolver
+      render: native
+      title: Ripple Lab
+
+  # ---------- Background ----------
+  trigger:
+    - key: ripple-ticket-indexer
+      function: ticketIndexer
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+    - key: ripple-lifecycle
+      function: lifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  # Deploy-hook web trigger is parked for now: a *dynamic* web trigger removes the
+  # "Runs on Atlassian" badge. Re-add later as a static web trigger only if the
+  # Teamwork Graph deployment check fails. Code lives in src/webtriggers/deploy-hook.js.
+
+  # ---------- Storage ----------
+  sql:
+    - key: main
+      engine: mysql
+
+  # ---------- Functions ----------
   function:
     - key: resolver
       handler: index.handler
+    - key: ticketIndexer
+      handler: index.ticketIndexer
+    - key: lifecycle
+      handler: index.lifecycle
+
 resources:
-  - key: main
-    path: src/frontend/index.jsx
+  - key: issue-panel
+    path: src/frontend/issue-panel.jsx
+  - key: lab
+    path: src/frontend/lab.jsx
+
+permissions:
+  scopes:
+    # Jira: read/write issues, create releases, read users
+    - read:jira-work
+    - write:jira-work
+    - manage:jira-project
+    - read:jira-user
+    # Jira Service Management: requests and customer organizations
+    - read:servicedesk-request
+    - write:servicedesk-request
+    - manage:servicedesk-customer
+    # Teamwork Graph: one scope per object type Ripple reads
+    - read:graph:user:atlassian
+    - read:graph:issue:jira
+    - read:graph:project:jira
+    - read:graph:version:jira
+    - read:graph:deployment:external
+
 app:
   runtime:
     name: nodejs24.x
