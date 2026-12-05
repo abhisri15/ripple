@@ -1,4 +1,6 @@
 import { tableCounts } from '../storage/db';
+import { llmHello } from './llm-check';
+import { getReleaseOverview } from '../rovo/actions';
 import { getIssue } from '../lib/atlassian/jira';
 import { discoverCustomerFields, tryCsmApi } from '../lib/atlassian/csm';
 import {
@@ -34,6 +36,14 @@ export const CHECKS = {
   customerFields: {
     question: 'Where does CSM store organization / entitlement on a ticket? (signal 3)',
     run: async (input) => discoverCustomerFields(input.issueKey || 'SUP-1'),
+  },
+  llm: {
+    question: 'Can Ripple call a Forge-hosted LLM? (needed for the Matcher and notice drafts)',
+    run: async () => llmHello(),
+  },
+  rovoAction: {
+    question: 'Does the Ripple agent\'s "Get release overview" action return the right customers for v4.2? (runs the action directly, no Rovo needed)',
+    run: async () => getReleaseOverview({ release: 'v4.2' }),
   },
   csmApi: {
     question: 'Can Ripple call the Customer Service Management API directly? (optional: a "fail" is fine, customerFields covers signal 3)',

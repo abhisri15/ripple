@@ -32,6 +32,60 @@ modules:
   # "Runs on Atlassian" badge. Re-add later as a static web trigger only if the
   # Teamwork Graph deployment check fails. Code lives in src/webtriggers/deploy-hook.js.
 
+  # ---------- AI ----------
+  # Forge-hosted LLMs (Claude family). Adding this is a major version upgrade.
+  llm:
+    - key: ripple-llm
+      model:
+        - claude
+
+  # Rovo agent: chat with Ripple in Rovo, or let other agents call its actions as tools.
+  rovo:agent:
+    - key: ripple-agent
+      name: Ripple
+      description: Tells you which customers a release or bug affects, using Jira, support tickets and Ripple's customer index.
+      prompt: |
+        You are Ripple, an assistant for engineering and support teams at a software company.
+        You answer one kind of question: which customers are affected by a release, a bug, or a change,
+        and what those customers have reported.
+        - For questions about a release (e.g. "v4.2"), call the "Get release overview" action.
+        - For questions about a customer, call the "Get customer tickets" action.
+        Always name the customers, the support tickets (e.g. SUP-2) and the engineering issues (e.g. PAY-1)
+        your answer is based on. If the data doesn't answer the question, say so plainly. Never invent customers or tickets.
+      conversationStarters:
+        - Which customers are affected by release v4.2?
+        - What has Brightline Logistics reported recently?
+        - Which customers have raised the most tickets?
+      actions:
+        - ripple-get-release-overview
+        - ripple-get-customer-tickets
+  action:
+    - key: ripple-get-release-overview
+      name: Get release overview
+      function: getReleaseOverview
+      actionVerb: GET
+      description: |
+        Lists the engineering issues in a Jira release and the customers whose support tickets are linked to them.
+      inputs:
+        release:
+          title: Release name
+          type: string
+          required: true
+          description: The Jira release (fix version) name, for example v4.2
+    - key: ripple-get-customer-tickets
+      name: Get customer tickets
+      function: getCustomerTickets
+      actionVerb: GET
+      description: |
+        Lists recent support tickets and products used for one customer organization,
+        or ticket counts for every customer when no name is given.
+      inputs:
+        customer:
+          title: Customer name
+          type: string
+          required: false
+          description: Customer organization name, for example Brightline Logistics. Leave empty for all customers.
+
   # ---------- Storage ----------
   sql:
     - key: main
@@ -45,6 +99,10 @@ modules:
       handler: index.ticketIndexer
     - key: lifecycle
       handler: index.lifecycle
+    - key: getReleaseOverview
+      handler: index.getReleaseOverview
+    - key: getCustomerTickets
+      handler: index.getCustomerTickets
 
 resources:
   - key: issue-panel
