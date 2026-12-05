@@ -3,3 +3,4 @@ export { handler } from './resolvers';
 export { ticketIndexer } from './triggers/ticket-indexer';
 export { lifecycle } from './triggers/lifecycle';
 export { deployHook } from './webtriggers/deploy-hook';
+export { getReleaseOverview, getCustomerTickets } from './rovo/actions';
