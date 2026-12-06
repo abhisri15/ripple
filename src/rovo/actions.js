@@ -1,5 +1,7 @@
 import { searchIssues } from '../lib/atlassian/jira';
-import { query } from '../storage/db';
+import { analyzeRelease } from '../impact/engine';
+import { query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits } from '../storage/db';
+import { draftNotices } from '../notices/writer';
 
 /**
  * Rovo actions: tools the Ripple agent (or any other Rovo agent) can call.
@@ -7,52 +9,58 @@ import { query } from '../storage/db';
  * Whatever we return (string or JSON) is turned into a natural-language answer by Rovo.
  */
 
+/** Find a release (Jira version) by name via any issue that carries it. */
+async function findRelease(name) {
+  const issues = await searchIssues(`fixVersion = "${name}"`, { fields: ['fixVersions'], maxResults: 1, asApp: true });
+  return issues[0]?.fields?.fixVersions?.find((v) => v.name === name) || null;
+}
+
 /**
  * "Which customers are affected by release v4.2?"
- * Signal 1 only for now: engineering issues in the release -> linked support tickets -> customers.
- * The full impact engine (signals 2 and 3) replaces this next week.
+ * Runs the full Impact engine (linked tickets + tickets found by meaning + product usage)
+ * and returns a compact summary that Rovo turns into a natural-language answer.
  */
 export async function getReleaseOverview(payload) {
-  const release = String(payload?.release || '').trim();
+  const release = String(payload?.release || '').trim().replace(/"/g, '');
   if (!release) return { error: 'Please tell me which release, e.g. "v4.2".' };
 
-  // Read as the app so the action works the same for every user who asks.
-  const issues = await searchIssues(`fixVersion = "${release.replace(/"/g, '')}" ORDER BY key ASC`, {
-    fields: ['summary', 'issuelinks', 'labels', 'status'],
-    maxResults: 50,
-    asApp: true,
-  });
-  if (issues.length === 0) return { release, message: `No engineering issues found in release ${release}.` };
+  const version = await findRelease(release);
+  if (!version) return { release, message: `I couldn't find a release called ${release} with any work in it.` };
 
-  const changes = [];
-  for (const issue of issues) {
-    const linkedKeys = (issue.fields.issuelinks || [])
-      .map((l) => (l.outwardIssue || l.inwardIssue || {}).key)
-      .filter(Boolean);
-    let customers = [];
-    if (linkedKeys.length > 0) {
-      const placeholders = linkedKeys.map(() => '?').join(', ');
-      const rows = await query(
-        `SELECT issue_key, org_name, summary FROM ticket_index WHERE issue_key IN (${placeholders})`,
-        ...linkedKeys
-      );
-      customers = rows.map((r) => ({ ticket: r.issue_key, customer: r.org_name, report: r.summary }));
-    }
-    changes.push({
-      key: issue.key,
-      summary: issue.fields.summary,
-      status: issue.fields.status?.name,
-      changeType: (issue.fields.labels || []).find((l) => l.startsWith('change-'))?.slice(7) || 'unknown',
-      linkedCustomerTickets: customers,
-    });
-  }
-
-  const affected = [...new Set(changes.flatMap((c) => c.linkedCustomerTickets.map((t) => t.customer)).filter(Boolean))];
+  const impact = await analyzeRelease({ versionId: version.id, useLlm: true, asApp: true });
+  const [watch, alerts, hits] = await Promise.all([getWatch(version.id), listAlerts(version.id), listWatchHits(version.id)]);
   return {
-    release,
-    affectedCustomersFromLinkedTickets: affected,
-    changes,
-    note: 'Based on tickets already linked to these issues. Ripple will also find unlinked tickets by meaning (coming soon).',
+    afterRelease: watch
+      ? {
+        liveSince: new Date(watch.startsAt).toISOString().slice(0, 10),
+        watchingUntil: new Date(watch.endsAt).toISOString().slice(0, 10),
+        newTicketsChecked: hits.length,
+        possibleRegressions: hits.filter((h) => h.related).map((h) => `${h.issueKey} (${h.org}) likely caused by ${h.change}: ${h.reason}`),
+        regressionAlerts: alerts.filter((a) => !a.alertKey.startsWith('pending-'))
+          .map((a) => `${a.alertKey}: ${a.change} suspected, reported by ${a.orgs.join(', ')} (${a.tickets.join(', ')})`),
+      }
+      : 'Not released yet',
+    release: impact.release.name,
+    releaseDate: impact.release.releaseDate,
+    totals: impact.totals,
+    customers: impact.customers.map((c) => ({
+      customer: c.org,
+      keyAccount: c.keyAccount,
+      groups: c.groups,
+      waitingFor: c.waiting.map((w) => `${w.change} via ${w.ticket} (${w.via === 'linked' ? 'linked' : `found by meaning: ${w.reason}`})`),
+      behaviourChanges: c.behaviour.map((b) => `${b.change}: ${b.summary} (${b.product})`),
+      risks: c.atRisk.map((r) => `${r.change}: ${r.summary} (${r.product})`),
+    })),
+    changes: impact.changes.map((ch) => ({
+      key: ch.key, summary: ch.summary, type: ch.type, product: ch.product,
+      linkedTickets: ch.linked.map((l) => l.ticket),
+      ticketsFoundByMeaning: ch.matched.map((m) => m.ticket),
+    })),
+    groupMeanings: {
+      waiting: 'reported something this release fixes or delivers (send good news)',
+      behaviour: 'uses a product that will behave differently (send a heads-up)',
+      at_risk: 'uses a product getting a risky internal change (watch closely after release)',
+    },
   };
 }
 
@@ -77,5 +85,44 @@ export async function getCustomerTickets(payload) {
     customer,
     productsUsed: products.map((p) => p.product),
     tickets: rows.map((r) => ({ key: r.issue_key, summary: r.summary, details: (r.body || '').slice(0, 300) })),
+  };
+}
+
+/**
+ * "What should I tell Kestrel Retail about v4.2?" / "Brief me on v4.2."
+ * Returns the support briefing (and the customer's notice), drafting them first if nobody has yet.
+ */
+export async function getSupportBriefing(payload) {
+  const release = String(payload?.release || '').trim().replace(/"/g, '');
+  const customer = String(payload?.customer || '').trim().toLowerCase();
+  if (!release) return { error: 'Please tell me which release, e.g. "v4.2".' };
+  const version = await findRelease(release);
+  if (!version) return { release, message: `I couldn't find a release called ${release} with any work in it.` };
+
+  let notices = await listNotices(version.id);
+  if (!notices.some((n) => n.kind === 'briefing')) {
+    if ((await getReleaseImpact(version.id)).length === 0) {
+      await analyzeRelease({ versionId: version.id, useLlm: true, asApp: true });
+    }
+    notices = await draftNotices({ versionId: version.id, asApp: true });
+  }
+  const briefing = notices.find((n) => n.kind === 'briefing');
+  const base = {
+    release: briefing.releaseName,
+    releaseDate: briefing.releaseDate,
+    summary: briefing.summary,
+    changes: briefing.changes.map((c) => ({ key: c.key, type: c.type, whatChanges: c.plain, whatToSay: c.whatToSay })),
+  };
+  if (!customer) return { ...base, customersToExpect: briefing.expect };
+
+  const expect = briefing.expect.find((e) => e.org.toLowerCase().includes(customer));
+  const notice = notices.find((n) => n.kind === 'customer' && n.org.toLowerCase().includes(customer));
+  if (!expect) return { ...base, message: `${payload.customer} is not affected by ${release}.` };
+  return {
+    ...base,
+    customer: expect,
+    customerNotice: notice
+      ? { status: notice.status, subject: notice.subject, text: notice.text, sentTo: notice.sentTo, sentAt: notice.sentAt }
+      : 'No customer notice (only internal watching needed).',
   };
 }

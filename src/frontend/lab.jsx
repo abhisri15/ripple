@@ -73,6 +73,39 @@ const App = () => {
     setBusy(false);
   };
 
+  // ----- Phase 3 demo: tickets arriving after the release -----
+  const [afterLog, setAfterLog] = useState([]);
+  const simulateAftershock = async () => {
+    setBusy(true);
+    const log = ['Creating 3 post-release tickets, a few seconds apart (Ripple checks each one as it arrives)...'];
+    setAfterLog([...log]);
+    for (let from = 0, done = false; !done;) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await invoke('runSeedStep', { step: 'aftershock', from });
+      if (!r.ok) { log.push(`ERROR: ${r.error}`); break; }
+      log.push(...r.result.log);
+      setAfterLog([...log]);
+      done = r.result.done;
+      from = r.result.next;
+      // Space the tickets out so the watcher handles them one at a time, like real tickets.
+      // eslint-disable-next-line no-await-in-loop
+      if (!done) await new Promise((resolve) => setTimeout(resolve, 8000));
+    }
+    log.push('Done. Open the tickets or PAY > Ripple impact > After release to see what Ripple found.');
+    setAfterLog([...log]);
+    setBusy(false);
+  };
+
+  // ----- Re-index -----
+  const [reindexResult, setReindexResult] = useState(null);
+  const reindex = async () => {
+    setBusy(true);
+    const r = await invoke('reindexTickets', { projectKey: 'SUP' });
+    setReindexResult(r.ok ? `Re-indexed ${r.result.indexed} of ${r.result.found} tickets in ${r.result.projectKey}` : `ERROR: ${r.error}`);
+    await refreshStatus();
+    setBusy(false);
+  };
+
   return (
     <Stack space="space.300">
       <Heading as="h2">Ripple Lab</Heading>
@@ -112,9 +145,16 @@ const App = () => {
       <Text>Creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links. Safe to run more than once.</Text>
       <Button appearance="primary" onClick={loadDemoData} isDisabled={busy}>Load demo data</Button>
       {seedLog.length > 0 && <CodeBlock language="text" text={seedLog.join('\n')} />}
+      <Text>After releasing v4.2 in Jira: create 3 tickets that arrive after the release (2 describe a side effect of PAY-3, 1 is unrelated).</Text>
+      <Button onClick={simulateAftershock} isDisabled={busy}>Simulate post-release tickets</Button>
+      {afterLog.length > 0 && <CodeBlock language="text" text={afterLog.join('\n')} />}
 
       <Heading as="h3">3. What Ripple has stored</Heading>
-      <Button onClick={refreshStatus} isDisabled={busy}>Refresh</Button>
+      <Inline space="space.100">
+        <Button onClick={refreshStatus} isDisabled={busy}>Refresh</Button>
+        <Button onClick={reindex} isDisabled={busy}>Re-index SUP tickets</Button>
+      </Inline>
+      {reindexResult && <Text>{reindexResult}</Text>}
       {status && !status.ok && <SectionMessage appearance="error"><Text>{status.error}</Text></SectionMessage>}
       {status && status.ok && (
         <Stack space="space.100">

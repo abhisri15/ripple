@@ -44,6 +44,186 @@ export async function setOrgProducts(orgName, products, source = 'seed') {
 
 export const listOrgProducts = () => query(`SELECT org_name, product, source FROM org_products ORDER BY org_name`);
 
+// ---------- org_profile ----------
+
+export async function setOrgProfile(orgName, { keyAccount = false } = {}) {
+  await query(
+    `INSERT INTO org_profile (org_name, key_account, updated_at) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE key_account = VALUES(key_account), updated_at = VALUES(updated_at)`,
+    orgName, keyAccount ? 1 : 0, Date.now()
+  );
+}
+
+export const listOrgProfiles = () => query(`SELECT org_name, key_account FROM org_profile`);
+
+// ---------- matching input ----------
+
+/** Every indexed customer ticket, as the Matcher's search corpus. */
+export const listTicketsForMatching = () =>
+  query(`SELECT issue_key, org_name, summary, body FROM ticket_index ORDER BY created_at DESC LIMIT 2000`);
+
+// ---------- release_impact ----------
+
+/** Replace the stored impact for one release with a fresh analysis. */
+export async function saveReleaseImpact(releaseId, customers) {
+  await query(`DELETE FROM release_impact WHERE release_id = ?`, String(releaseId));
+  const now = Date.now();
+  for (const c of customers) {
+    await query(
+      `INSERT INTO release_impact (release_id, org_name, grp, score, signals, computed_at) VALUES (?, ?, ?, ?, ?, ?)`,
+      String(releaseId), c.org, c.group, c.score, JSON.stringify(c), now
+    );
+  }
+}
+
+export async function getReleaseImpact(releaseId) {
+  const rows = await query(
+    `SELECT org_name, grp, score, signals, computed_at FROM release_impact WHERE release_id = ? ORDER BY score DESC`,
+    String(releaseId)
+  );
+  return rows.map((r) => ({ ...JSON.parse(r.signals), computedAt: Number(r.computed_at) }));
+}
+
+/** Stored impact rows that mention a ticket or change key, e.g. '"ticket":"SUP-3"' (for the issue panel). */
+export async function findImpactsMentioning(fragment) {
+  const rows = await query(
+    `SELECT release_id, signals FROM release_impact WHERE signals LIKE ? ORDER BY computed_at DESC LIMIT 20`,
+    `%${fragment}%`
+  );
+  return rows.map((r) => ({ releaseId: r.release_id, ...JSON.parse(r.signals) }));
+}
+
+// ---------- notice_draft ----------
+// One row per customer notice (kind 'customer') plus one support briefing per release (kind 'briefing').
+// `body` holds JSON: the text plus who it's for and where it was sent.
+
+const toNotice = (r) => ({
+  id: r.id, releaseId: r.release_id, org: r.org_name, kind: r.kind, status: r.status,
+  createdAt: Number(r.created_at), ...JSON.parse(r.body || '{}'),
+});
+
+export async function saveNotice({ id, releaseId, org, kind, status, content }) {
+  await query(
+    `INSERT INTO notice_draft (id, release_id, org_name, kind, body, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE body = VALUES(body), status = VALUES(status)`,
+    id, String(releaseId), org, kind, JSON.stringify(content), status, Date.now()
+  );
+}
+
+export async function getNotice(id) {
+  const rows = await query(`SELECT * FROM notice_draft WHERE id = ?`, id);
+  return rows[0] ? toNotice(rows[0]) : null;
+}
+
+export async function listNotices(releaseId) {
+  const rows = await query(`SELECT * FROM notice_draft WHERE release_id = ? ORDER BY kind, org_name`, String(releaseId));
+  return rows.map(toNotice);
+}
+
+// ---------- watch_window (Phase 3) ----------
+
+const DAY = 86400000;
+
+/** Start watching a released release for `days` days. Does nothing if already watching. */
+export async function startWatch(releaseId, releaseName, days = 7) {
+  const now = Date.now();
+  await query(
+    `INSERT IGNORE INTO watch_window (release_id, release_name, starts_at, ends_at) VALUES (?, ?, ?, ?)`,
+    String(releaseId), releaseName, now, now + days * DAY
+  );
+}
+
+export async function getWatch(releaseId) {
+  const rows = await query(`SELECT * FROM watch_window WHERE release_id = ?`, String(releaseId));
+  const r = rows[0];
+  return r ? { releaseId: r.release_id, releaseName: r.release_name, startsAt: Number(r.starts_at), endsAt: Number(r.ends_at) } : null;
+}
+
+export async function activeWatches(now = Date.now()) {
+  const rows = await query(`SELECT * FROM watch_window WHERE starts_at <= ? AND ends_at >= ?`, now, now);
+  return rows.map((r) => ({ releaseId: r.release_id, releaseName: r.release_name, startsAt: Number(r.starts_at), endsAt: Number(r.ends_at) }));
+}
+
+/** Release ids that have an impact analysis (the ones worth watching). */
+export async function analysedReleaseIds() {
+  const rows = await query(`SELECT DISTINCT release_id FROM release_impact`);
+  return rows.map((r) => r.release_id);
+}
+
+// ---------- watch_hit (Phase 3) ----------
+
+const toHit = (r) => ({
+  issueKey: r.issue_key, releaseId: r.release_id, org: r.org_name, change: r.change_key,
+  related: Number(r.related) === 1, confidence: Number(r.confidence), reason: r.reason, checkedAt: Number(r.checked_at),
+});
+
+export async function getWatchHit(issueKey) {
+  const rows = await query(`SELECT * FROM watch_hit WHERE issue_key = ?`, issueKey);
+  return rows[0] ? toHit(rows[0]) : null;
+}
+
+export async function saveWatchHit(h) {
+  await query(
+    `INSERT INTO watch_hit (issue_key, release_id, org_name, change_key, related, confidence, reason, checked_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE change_key = VALUES(change_key), related = VALUES(related),
+       confidence = VALUES(confidence), reason = VALUES(reason), checked_at = VALUES(checked_at)`,
+    h.issueKey, String(h.releaseId), h.org, h.change || null, h.related ? 1 : 0, h.confidence || 0,
+    String(h.reason || '').slice(0, 500), Date.now()
+  );
+}
+
+export async function listWatchHits(releaseId) {
+  const rows = await query(`SELECT * FROM watch_hit WHERE release_id = ? ORDER BY checked_at DESC`, String(releaseId));
+  return rows.map(toHit);
+}
+
+// ---------- regression_alert (Phase 3) ----------
+
+const toAlert = (r) => ({
+  id: r.id, releaseId: r.release_id, change: r.change_key, alertKey: r.alert_key,
+  tickets: JSON.parse(r.ticket_keys || '[]'), orgs: JSON.parse(r.orgs || '[]'), updatedAt: Number(r.updated_at),
+});
+
+export async function getAlert(id) {
+  const rows = await query(`SELECT * FROM regression_alert WHERE id = ?`, id);
+  return rows[0] ? toAlert(rows[0]) : null;
+}
+
+export async function saveAlert(a) {
+  await query(
+    `INSERT INTO regression_alert (id, release_id, change_key, alert_key, ticket_keys, orgs, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE ticket_keys = VALUES(ticket_keys), orgs = VALUES(orgs), updated_at = VALUES(updated_at)`,
+    a.id, String(a.releaseId), a.change, a.alertKey, JSON.stringify(a.tickets), JSON.stringify(a.orgs), Date.now()
+  );
+}
+
+/**
+ * Two tickets can arrive at the same moment. Only the run whose claim lands creates the bug:
+ * INSERT IGNORE a row holding a random token, then read it back and compare.
+ */
+export async function claimAlert({ id, releaseId, change, token, tickets, orgs }) {
+  await query(
+    `INSERT IGNORE INTO regression_alert (id, release_id, change_key, alert_key, ticket_keys, orgs, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    id, String(releaseId), change, token, JSON.stringify(tickets), JSON.stringify(orgs), Date.now()
+  );
+  return getAlert(id);
+}
+
+export async function setAlertKey(id, alertKey) {
+  await query(`UPDATE regression_alert SET alert_key = ?, updated_at = ? WHERE id = ?`, alertKey, Date.now(), id);
+}
+
+/** Undo a claim whose bug could not be created, so the next report can try again. */
+export const dropAlertClaim = (id) => query(`DELETE FROM regression_alert WHERE id = ? AND alert_key LIKE 'pending-%'`, id);
+
+export async function listAlerts(releaseId) {
+  const rows = await query(`SELECT * FROM regression_alert WHERE release_id = ?`, String(releaseId));
+  return rows.map(toAlert);
+}
+
 // ---------- seed_registry ----------
 
 export async function getSeedValue(seedKey) {

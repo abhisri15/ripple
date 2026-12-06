@@ -23,9 +23,9 @@ export async function searchIssues(jql, { fields = ['summary'], maxResults = 50,
   return data.issues || [];
 }
 
-export async function createIssue(fields) {
+export async function createIssue(fields, { asApp = false } = {}) {
   return expectOk(
-    await jiraRequest(route`/rest/api/3/issue`, { method: 'POST', body: { fields } }),
+    await jiraRequest(route`/rest/api/3/issue`, { method: 'POST', asApp, body: { fields } }),
     `Create issue "${fields.summary}"`
   );
 }
@@ -39,10 +39,11 @@ export async function editIssue(key, { fields, update } = {}) {
 }
 
 /** Link two issues, e.g. a support ticket "relates to" an engineering bug. */
-export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates') {
+export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates', { asApp = false } = {}) {
   return expectOk(
     await jiraRequest(route`/rest/api/3/issueLink`, {
       method: 'POST',
+      asApp,
       body: { type: { name: typeName }, inwardIssue: { key: inwardKey }, outwardIssue: { key: outwardKey } },
     }),
     `Link ${inwardKey} -> ${outwardKey}`
@@ -51,12 +52,16 @@ export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates') {
 
 // ---------- Projects and versions (releases) ----------
 
-export async function getProject(key) {
-  return expectOk(await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`), `Get project ${key}`);
+export async function getProject(key, { asApp = false } = {}) {
+  return expectOk(await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`, { asApp }), `Get project ${key}`);
 }
 
 export async function getProjectVersions(key) {
   return expectOk(await jiraRequest(route`/rest/api/3/project/${key}/versions`), `Get versions of ${key}`);
+}
+
+export async function getVersion(versionId, { asApp = false } = {}) {
+  return expectOk(await jiraRequest(route`/rest/api/3/version/${versionId}`, { asApp }), `Get version ${versionId}`);
 }
 
 export async function createVersion({ name, projectId, releaseDate, description }) {
@@ -74,4 +79,20 @@ export async function createVersion({ name, projectId, releaseDate, description 
 /** All fields on the site (system + custom), including their schema type. */
 export async function getAllFields({ asApp = false } = {}) {
   return expectOk(await jiraRequest(route`/rest/api/3/field`, { asApp }), 'List fields');
+}
+
+/**
+ * Add a comment to a work item.
+ * In service spaces (JSM / CSM) `sd.public.comment` decides who sees it:
+ * internal=false -> the customer sees it ("Reply to customer"), internal=true -> agents only.
+ */
+export async function addComment(key, adfBody, { internal = false, asApp = false } = {}) {
+  return expectOk(
+    await jiraRequest(route`/rest/api/3/issue/${key}/comment`, {
+      method: 'POST',
+      asApp,
+      body: { body: adfBody, properties: [{ key: 'sd.public.comment', value: { internal } }] },
+    }),
+    `Comment on ${key}`
+  );
 }

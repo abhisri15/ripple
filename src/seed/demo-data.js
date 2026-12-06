@@ -82,3 +82,14 @@ export const TICKETS = [
   { id: 't7', org: 'Summit Staffing', summary: 'Payslip PDF takes forever to download', description: 'Downloading payslips for 2,000 staff times out.', linkTo: 'payslip-pdf' },
   { id: 't8', org: 'Kestrel Retail', summary: 'Shift crossing midnight is split oddly in the timesheet', description: 'A 22:00 to 06:00 shift shows hours on the wrong day.' },
 ];
+
+/**
+ * Phase 3 demo: tickets that arrive AFTER v4.2 is released.
+ * a1 + a2 describe a side effect of PAY-3 (cross-midnight refactor) from two customers, one a key account.
+ * a3 is unrelated, to show Ripple doesn't flag everything.
+ */
+export const AFTERSHOCK = [
+  { id: 'a1', org: 'Brightline Logistics', summary: 'Holiday hours lost on overnight shift since the update', description: 'Since the new version, a night shift that starts at 21:00 on a public holiday loses its holiday hours after midnight. Drivers are underpaid for the holiday.' },
+  { id: 'a2', org: 'Kestrel Retail', summary: 'Saturday night hours now counted on Sunday after update', description: 'Since this week\'s update, hours for shifts starting Saturday 22:00 are all counted on Sunday, so weekend rates are wrong on the timesheet.' },
+  { id: 'a3', org: 'Orchid Hotels', summary: 'Can we export payslips to CSV?', description: 'Our finance team would like a CSV export of all payslips for the month.' },
+];

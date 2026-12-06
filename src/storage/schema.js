@@ -75,6 +75,33 @@ const MIGRATIONS = [
     received_at BIGINT,
     payload TEXT
   )`],
+  // Customer facts the impact engine weighs, e.g. key accounts.
+  ['v009_org_profile', `CREATE TABLE IF NOT EXISTS org_profile (
+    org_name VARCHAR(255) PRIMARY KEY,
+    key_account BOOLEAN,
+    updated_at BIGINT
+  )`],
+  // Phase 3: every new ticket checked during a watch window, and what the LLM decided.
+  ['v010_watch_hit', `CREATE TABLE IF NOT EXISTS watch_hit (
+    issue_key VARCHAR(32) PRIMARY KEY,
+    release_id VARCHAR(64),
+    org_name VARCHAR(255),
+    change_key VARCHAR(32),
+    related BOOLEAN,
+    confidence DOUBLE,
+    reason VARCHAR(512),
+    checked_at BIGINT
+  )`],
+  // Phase 3: one regression alert (a bug in the engineering space) per suspected change.
+  ['v011_regression_alert', `CREATE TABLE IF NOT EXISTS regression_alert (
+    id VARCHAR(64) PRIMARY KEY,
+    release_id VARCHAR(64),
+    change_key VARCHAR(32),
+    alert_key VARCHAR(32),
+    ticket_keys TEXT,
+    orgs TEXT,
+    updated_at BIGINT
+  )`],
 ];
 
 let runner = migrationRunner;
@@ -84,7 +111,8 @@ for (const [name, statement] of MIGRATIONS) {
 
 export const TABLES = [
   'ticket_index', 'org_products', 'seed_registry', 'release_impact',
-  'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event',
+  'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event', 'org_profile',
+  'watch_hit', 'regression_alert',
 ];
 
 let schemaReady = false;
