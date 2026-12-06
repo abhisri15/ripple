@@ -30,11 +30,19 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+    - key: ripple-release-watcher
+      function: releaseWatcher
+      events:
+        - avi:jira:released:version
     - key: ripple-lifecycle
       function: lifecycle
       events:
         - avi:forge:installed:app
         - avi:forge:upgraded:app
+  scheduledTrigger:
+    - key: ripple-hourly
+      function: hourlyCheck
+      interval: hour
   # Deploy-hook web trigger is parked for now: a *dynamic* web trigger removes the
   # "Runs on Atlassian" badge. Re-add later as a static web trigger only if the
   # Teamwork Graph deployment check fails. Code lives in src/webtriggers/deploy-hook.js.
@@ -63,6 +71,8 @@ modules:
           Lead with a one-line summary of counts, then list customers grouped by these three groups,
           key accounts first, each with the tickets (e.g. SUP-3) and changes (e.g. PAY-1) behind it.
           Point out tickets that were "found by meaning": nobody had linked them, Ripple found them.
+          If the release is live, "afterRelease" shows new tickets that look like regressions and any
+          regression alerts (bugs Ripple opened for engineering). Mention those FIRST: they are urgent.
         - For "what should I tell customer X", "brief me on v4.2" or other support questions about a release,
           call the "Get support briefing" action. Give the agent the talking points (whatToSay) and, if a
           customer is named, their notice status and text. Never reveal "at risk" status to customers;
@@ -145,6 +155,10 @@ modules:
       handler: index.getCustomerTickets
     - key: getSupportBriefing
       handler: index.getSupportBriefing
+    - key: releaseWatcher
+      handler: index.releaseWatcher
+    - key: hourlyCheck
+      handler: index.hourlyCheck
 
 resources:
   - key: issue-panel

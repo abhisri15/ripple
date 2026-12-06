@@ -18,7 +18,7 @@ const card = xcss({
   borderRadius: 'border.radius', padding: 'space.200',
 });
 
-const GROUP_LABEL = { waiting: 'Waiting for this', behaviour: 'Behaviour change', at_risk: 'At risk' };
+const GROUP_LABEL = { waiting: 'Waiting for this', behaviour: 'Behaviour change', at_risk: 'At risk', live: "It's live" };
 const STATUS = { draft: 'default', sent: 'success' };
 
 const Briefing = ({ b }) => (
@@ -152,7 +152,8 @@ export const NoticesSection = ({ release }) => {
 
   if (!notices && !error) return <Spinner label="Loading notices" />;
   const briefing = (notices || []).find((n) => n.kind === 'briefing');
-  const customerNotices = (notices || []).filter((n) => n.kind === 'customer');
+  // Pre-release notices plus, once the release is live, the "it's live" notes (kind 'live').
+  const customerNotices = (notices || []).filter((n) => n.kind !== 'briefing');
 
   return (
     <Stack space="space.200">

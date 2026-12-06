@@ -180,3 +180,59 @@ export async function draftNotices({ versionId, asApp = false }) {
   }
   return listNotices(release.id);
 }
+
+// ---------- "it's live" notices (Phase 3) ----------
+
+export const liveNoticeId = (releaseId, org) => `${releaseId}:live:${slugify(org)}`.slice(0, 64);
+
+function livePrompt(customer, release, changeByKey) {
+  const fixes = customer.waiting.map((w) => `- Their ticket ${w.ticket}: ${changeByKey[w.change]?.summary || ''}`);
+  return [
+    `Write a very short message from ${COMPANY} Support to the business customer ${customer.org}.`,
+    `Release ${release.name} is now LIVE. It includes the fixes for what they reported:`,
+    fixes.join('\n'),
+    'Rules: at most 80 words, warm and plain. Mention their ticket numbers. Ask them to reply if anything still looks wrong.',
+    'NEVER mention internal keys like PAY-1. No promises beyond what is stated.',
+    'Reply with JSON only: {"subject":"at most 8 words","text":"the message, paragraphs separated by blank lines"}',
+  ].join('\n');
+}
+
+/**
+ * When a release goes live: draft a short "it's live" note for every customer who was waiting for it.
+ * Still drafts: a human sends them from the Ripple impact page.
+ */
+export async function draftLiveNotices({ versionId, asApp = true }) {
+  const customers = (await getReleaseImpact(versionId)).filter((c) => c.waiting.length > 0);
+  const { version, changes } = await loadChanges(versionId, asApp);
+  const release = { id: version.id, name: version.name };
+  const changeByKey = Object.fromEntries(changes.map((c) => [c.key, c]));
+  const existing = new Set((await listNotices(release.id)).map((n) => n.id));
+  const todo = customers.filter((c) => !existing.has(liveNoticeId(release.id, c.org)));
+
+  const drafts = await Promise.all(todo.map(async (c) => {
+    try {
+      const reply = await askJson(livePrompt(c, release, changeByKey));
+      if (!reply.subject || !reply.text) throw new Error('Missing subject or text');
+      return { subject: String(reply.subject).slice(0, 120), text: String(reply.text).slice(0, 2000), method: 'llm' };
+    } catch (error) {
+      console.warn(`Live notice LLM failed for ${c.org}: ${error.message}`);
+      const tickets = unique(c.waiting.map((w) => w.ticket)).join(', ');
+      return {
+        subject: `${release.name} is live`,
+        text: `Hi ${c.org} team,\n\n${release.name} is now live, including the fixes for ${tickets}. If anything still looks wrong, just reply here.\n\n${COMPANY} Support`,
+        method: 'template',
+      };
+    }
+  }));
+
+  for (let i = 0; i < todo.length; i += 1) {
+    await saveNotice({
+      id: liveNoticeId(release.id, todo[i].org), releaseId: release.id, org: todo[i].org, kind: 'live', status: 'draft',
+      content: {
+        ...drafts[i], keyAccount: todo[i].keyAccount, groups: ['live'],
+        tickets: unique(todo[i].waiting.map((w) => w.ticket)), sentTo: [], sentAt: null,
+      },
+    });
+  }
+  return todo.length;
+}

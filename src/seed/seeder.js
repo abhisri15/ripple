@@ -1,4 +1,4 @@
-import { ENGINEERING, ORGS, RELEASE, TICKETS } from './demo-data';
+import { AFTERSHOCK, ENGINEERING, ORGS, RELEASE, TICKETS } from './demo-data';
 import {
   getProject, getProjectVersions, createVersion, createIssue, editIssue, linkIssues, getAllFields,
 } from '../lib/atlassian/jira';
@@ -29,11 +29,13 @@ export async function runSeedStep(step, options = {}) {
     case 'customers': return seedCustomers();
     case 'tickets': return seedTickets(options.from || 0, options.count || 3);
     case 'links': return seedLinks();
+    case 'aftershock': return seedAftershock(options.from || 0);
     default: throw new Error(`Unknown seed step: ${step}`);
   }
 }
 
 export const TICKET_COUNT = TICKETS.length;
+export const AFTERSHOCK_COUNT = AFTERSHOCK.length;
 
 // ---------- Step 1: release v4.2 + engineering issues in PAY ----------
 
@@ -220,4 +222,25 @@ async function seedLinks() {
     log.push(`Linked ${supKey} relates to ${payKey}`);
   }
   return { done: true, log };
+}
+
+// ---------- Phase 3 demo: post-release tickets (one per call) ----------
+
+/**
+ * Creates one "after the release" ticket. The organization is set BEFORE labels,
+ * so the ticket trigger sees the real customer name when it checks for regressions.
+ */
+async function seedAftershock(from) {
+  const ticket = AFTERSHOCK[from];
+  if (!ticket) return { done: true, log: [] };
+  const already = await getSeedValue(`after:${ticket.id}`);
+  if (already) return { done: from + 1 >= AFTERSHOCK.length, next: from + 1, log: [`${already} already created`] };
+
+  const supportProject = await getProject(SUPPORT_PROJECT);
+  const serviceDeskId = await getSeedValue('servicedesk:id');
+  const key = await createSupportTicket(ticket, { serviceDeskId, supportProject });
+  await setSeedValue(`after:${ticket.id}`, key);
+  const orgResult = await setOrganization(key, await findOrganizationField(), await getSeedValue(`org:${slugify(ticket.org)}`));
+  await editIssue(key, { update: { labels: [{ add: 'ripple-seed' }, { add: `org-${slugify(ticket.org)}` }] } });
+  return { done: from + 1 >= AFTERSHOCK.length, next: from + 1, log: [`Created ${key} for ${ticket.org}: ${ticket.summary} (${orgResult})`] };
 }

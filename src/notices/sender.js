@@ -52,7 +52,7 @@ async function openTicketForOrg(org, subject, text) {
 export async function sendNotice(id, { accountId } = {}) {
   const notice = await getNotice(id);
   if (!notice) throw new Error('Notice not found');
-  if (notice.kind !== 'customer') throw new Error('Only customer notices can be sent');
+  if (notice.kind === 'briefing') throw new Error('The support briefing is internal and is never sent');
   if (notice.status === 'sent') return notice; // never send twice
 
   const message = `${notice.subject}\n\n${notice.text}`;

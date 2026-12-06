@@ -23,9 +23,9 @@ export async function searchIssues(jql, { fields = ['summary'], maxResults = 50,
   return data.issues || [];
 }
 
-export async function createIssue(fields) {
+export async function createIssue(fields, { asApp = false } = {}) {
   return expectOk(
-    await jiraRequest(route`/rest/api/3/issue`, { method: 'POST', body: { fields } }),
+    await jiraRequest(route`/rest/api/3/issue`, { method: 'POST', asApp, body: { fields } }),
     `Create issue "${fields.summary}"`
   );
 }
@@ -39,10 +39,11 @@ export async function editIssue(key, { fields, update } = {}) {
 }
 
 /** Link two issues, e.g. a support ticket "relates to" an engineering bug. */
-export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates') {
+export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates', { asApp = false } = {}) {
   return expectOk(
     await jiraRequest(route`/rest/api/3/issueLink`, {
       method: 'POST',
+      asApp,
       body: { type: { name: typeName }, inwardIssue: { key: inwardKey }, outwardIssue: { key: outwardKey } },
     }),
     `Link ${inwardKey} -> ${outwardKey}`
@@ -51,8 +52,8 @@ export async function linkIssues(inwardKey, outwardKey, typeName = 'Relates') {
 
 // ---------- Projects and versions (releases) ----------
 
-export async function getProject(key) {
-  return expectOk(await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`), `Get project ${key}`);
+export async function getProject(key, { asApp = false } = {}) {
+  return expectOk(await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`, { asApp }), `Get project ${key}`);
 }
 
 export async function getProjectVersions(key) {

@@ -1,5 +1,5 @@
 import { getVersion } from '../lib/atlassian/jira';
-import { findImpactsMentioning, getNotice } from '../storage/db';
+import { findImpactsMentioning, getNotice, getWatchHit, getAlert } from '../storage/db';
 import { briefingId, noticeId } from './writer';
 
 /**
@@ -51,7 +51,15 @@ export async function issueBriefing(issueKey) {
     tickets: row.waiting.filter((w) => w.change === issueKey).map((w) => ({ ticket: w.ticket, via: w.via, confidence: w.confidence || null })),
     behaviour: row.behaviour.some((b) => b.change === issueKey),
     atRisk: row.atRisk.some((r) => r.change === issueKey),
-  }));
+  })).sort((a, b) => Number(b.keyAccount) - Number(a.keyAccount)); // key accounts first
 
-  return { asTicket, asChange };
+  // Phase 3: was this ticket flagged as a possible regression after a release went live?
+  const hit = await getWatchHit(issueKey);
+  let watch = null;
+  if (hit && hit.related) {
+    const alert = await getAlert(`${hit.releaseId}:${hit.change}`.slice(0, 64));
+    watch = { ...hit, alertKey: alert && !alert.alertKey.startsWith('pending-') ? alert.alertKey : null };
+  }
+
+  return { asTicket, asChange, watch };
 }

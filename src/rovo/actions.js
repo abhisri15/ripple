@@ -1,6 +1,6 @@
 import { searchIssues } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
-import { query, getReleaseImpact, listNotices } from '../storage/db';
+import { query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits } from '../storage/db';
 import { draftNotices } from '../notices/writer';
 
 /**
@@ -28,7 +28,18 @@ export async function getReleaseOverview(payload) {
   if (!version) return { release, message: `I couldn't find a release called ${release} with any work in it.` };
 
   const impact = await analyzeRelease({ versionId: version.id, useLlm: true, asApp: true });
+  const [watch, alerts, hits] = await Promise.all([getWatch(version.id), listAlerts(version.id), listWatchHits(version.id)]);
   return {
+    afterRelease: watch
+      ? {
+        liveSince: new Date(watch.startsAt).toISOString().slice(0, 10),
+        watchingUntil: new Date(watch.endsAt).toISOString().slice(0, 10),
+        newTicketsChecked: hits.length,
+        possibleRegressions: hits.filter((h) => h.related).map((h) => `${h.issueKey} (${h.org}) likely caused by ${h.change}: ${h.reason}`),
+        regressionAlerts: alerts.filter((a) => !a.alertKey.startsWith('pending-'))
+          .map((a) => `${a.alertKey}: ${a.change} suspected, reported by ${a.orgs.join(', ')} (${a.tickets.join(', ')})`),
+      }
+      : 'Not released yet',
     release: impact.release.name,
     releaseDate: impact.release.releaseDate,
     totals: impact.totals,

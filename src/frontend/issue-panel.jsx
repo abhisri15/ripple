@@ -17,10 +17,8 @@ const TicketView = ({ items }) => (
   <Stack space="space.150">
     {items.map((t) => (
       <Stack key={`${t.release.name}:${t.change}`} space="space.075">
-        <Inline space="space.075" alignBlock="center">
-          <Lozenge appearance="success">Fix coming</Lozenge>
-          <Text><Strong>{releaseLabel(t.release)}</Strong> · {t.change}{t.changeSummary ? `: ${t.changeSummary}` : ''}</Text>
-        </Inline>
+        <Lozenge appearance="success">Fix coming in {releaseLabel(t.release)}</Lozenge>
+        <Text><Strong>{t.change}</Strong>{t.changeSummary ? `: ${t.changeSummary}` : ''}</Text>
         <Text>
           {t.via === 'linked'
             ? 'Linked to this ticket.'
@@ -70,16 +68,29 @@ const App = () => {
     return <SectionMessage appearance="error"><Text>{info.error}</Text></SectionMessage>;
   }
 
-  const hasRipple = info.asTicket.length > 0 || info.asChange.length > 0;
+  const hasRipple = info.asTicket.length > 0 || info.asChange.length > 0 || info.watch;
 
   return (
     <Stack space="space.200">
       <Inline space="space.075" alignBlock="center">
         <Text><Strong>{info.issueKey}</Strong></Text>
-        {info.indexed ? <Lozenge appearance="success">Customer ticket</Lozenge> : <Lozenge>Not a customer ticket</Lozenge>}
+        {info.indexed && <Lozenge appearance="success">Customer ticket</Lozenge>}
+        {!info.indexed && info.asChange.length > 0 && <Lozenge appearance="inprogress">Engineering change</Lozenge>}
         {info.orgName && <Text>{info.orgName}</Text>}
       </Inline>
 
+      {info.watch && (
+        <SectionMessage appearance="warning" title={`Possible regression from ${info.watch.change}`}>
+          <Stack space="space.050">
+            <Text>{info.watch.reason} ({Math.round(info.watch.confidence * 100)}% sure)</Text>
+            <Text>
+              {info.watch.alertKey
+                ? `Engineering alerted in ${info.watch.alertKey}.`
+                : 'Ripple is watching for similar reports from other customers.'}
+            </Text>
+          </Stack>
+        </SectionMessage>
+      )}
       {info.asTicket.length > 0 && <TicketView items={info.asTicket} />}
       {info.asChange.length > 0 && <ChangeView items={info.asChange} />}
       {!hasRipple && <Text><Em>No release affects this yet (or no impact analysis has been run).</Em></Text>}

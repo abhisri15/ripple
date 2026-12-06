@@ -5,6 +5,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { NoticesSection } from './notices';
+import { AfterRelease } from './after-release';
 
 /**
  * Ripple release impact page (a page in each Jira project's sidebar).
@@ -168,6 +169,7 @@ const App = () => {
           </Text>
 
           <NoticesSection key={impact.generatedAt} release={impact.release} />
+          <AfterRelease key={`after-${impact.generatedAt}`} release={impact.release} />
         </Stack>
       )}
     </Stack>

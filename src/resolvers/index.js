@@ -8,7 +8,7 @@ import { reindexSupportTickets } from '../indexing/tickets';
 import { draftNotices } from '../notices/writer';
 import { sendNotice, updateNoticeText } from '../notices/sender';
 import { issueBriefing } from '../notices/issue-briefing';
-import { listNotices } from '../storage/db';
+import { listNotices, getWatch, listWatchHits, listAlerts } from '../storage/db';
 
 const resolver = new Resolver();
 
@@ -98,5 +98,14 @@ resolver.define('updateNotice', safe(async ({ payload }) => ({
 resolver.define('sendNotice', safe(async ({ payload, context }) => ({
   notice: await sendNotice(payload.id, { accountId: context.accountId }),
 })));
+
+// ----- After release (Phase 3): watch window, checked tickets, regression alerts -----
+
+resolver.define('getWatchStatus', safe(async ({ payload }) => {
+  const [watch, hits, alerts] = await Promise.all([
+    getWatch(payload.releaseId), listWatchHits(payload.releaseId), listAlerts(payload.releaseId),
+  ]);
+  return { watch, hits, alerts: alerts.filter((a) => !a.alertKey.startsWith('pending-')), now: Date.now() };
+}));
 
 export const handler = resolver.getDefinitions();
