@@ -8,6 +8,13 @@ modules:
       render: native
       title: Ripple
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:projectPage:
+    - key: ripple-release-impact
+      resource: release-impact
+      resolver:
+        function: resolver
+      render: native
+      title: Ripple impact
   jira:adminPage:
     - key: ripple-lab
       resource: lab
@@ -45,27 +52,40 @@ modules:
       name: Ripple
       description: Tells you which customers a release or bug affects, using Jira, support tickets and Ripple's customer index.
       prompt: |
-        You are Ripple, an assistant for engineering and support teams at a software company.
-        You answer one kind of question: which customers are affected by a release, a bug, or a change,
-        and what those customers have reported.
+        You are Ripple, an assistant for engineering, release and support teams at a software company.
+        You answer one kind of question: which customers a release, a bug or a change affects, why,
+        and what each customer has reported.
         - For questions about a release (e.g. "v4.2"), call the "Get release overview" action.
+          It returns every affected customer with their groups:
+            waiting   = they reported something this release fixes or delivers (good news to send),
+            behaviour = a product they use will behave differently (send a heads-up),
+            at_risk   = a product they use gets a risky internal change (watch closely after release).
+          Lead with a one-line summary of counts, then list customers grouped by these three groups,
+          key accounts first, each with the tickets (e.g. SUP-3) and changes (e.g. PAY-1) behind it.
+          Point out tickets that were "found by meaning": nobody had linked them, Ripple found them.
+        - For "what should I tell customer X", "brief me on v4.2" or other support questions about a release,
+          call the "Get support briefing" action. Give the agent the talking points (whatToSay) and, if a
+          customer is named, their notice status and text. Never reveal "at risk" status to customers;
+          it is internal.
         - For questions about a customer, call the "Get customer tickets" action.
-        Always name the customers, the support tickets (e.g. SUP-2) and the engineering issues (e.g. PAY-1)
-        your answer is based on. If the data doesn't answer the question, say so plainly. Never invent customers or tickets.
+        Always name the tickets and issues your answer is based on. If the data doesn't answer the
+        question, say so plainly. Never invent customers, tickets or changes.
       conversationStarters:
         - Which customers are affected by release v4.2?
         - What has Brightline Logistics reported recently?
-        - Which customers have raised the most tickets?
+        - What should I tell Kestrel Retail about v4.2?
       actions:
         - ripple-get-release-overview
         - ripple-get-customer-tickets
+        - ripple-get-support-briefing
   action:
     - key: ripple-get-release-overview
       name: Get release overview
       function: getReleaseOverview
       actionVerb: GET
       description: |
-        Lists the engineering issues in a Jira release and the customers whose support tickets are linked to them.
+        Analyses a Jira release: which customers it affects (from linked tickets, tickets found by meaning,
+        and product usage), grouped into waiting / behaviour change / at risk, with reasons.
       inputs:
         release:
           title: Release name
@@ -86,6 +106,26 @@ modules:
           required: false
           description: Customer organization name, for example Brightline Logistics. Leave empty for all customers.
 
+    - key: ripple-get-support-briefing
+      name: Get support briefing
+      function: getSupportBriefing
+      actionVerb: GET
+      description: |
+        Support briefing for a release: what each change means in customer words, what agents should say,
+        which customers to expect and what to do. With a customer name, also returns that customer's
+        drafted or sent release notice.
+      inputs:
+        release:
+          title: Release name
+          type: string
+          required: true
+          description: The Jira release (fix version) name, for example v4.2
+        customer:
+          title: Customer name
+          type: string
+          required: false
+          description: Customer organization name, for example Kestrel Retail
+
   # ---------- Storage ----------
   sql:
     - key: main
@@ -103,12 +143,16 @@ modules:
       handler: index.getReleaseOverview
     - key: getCustomerTickets
       handler: index.getCustomerTickets
+    - key: getSupportBriefing
+      handler: index.getSupportBriefing
 
 resources:
   - key: issue-panel
     path: src/frontend/issue-panel.jsx
   - key: lab
     path: src/frontend/lab.jsx
+  - key: release-impact
+    path: src/frontend/release-impact.jsx
 
 permissions:
   scopes:

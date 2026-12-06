@@ -6,7 +6,7 @@ import {
   findServiceDesk, listRequestTypes, getRequestTypeFields, createRequest,
   listOrganizations, createOrganization, addOrganizationToServiceDesk,
 } from '../lib/atlassian/jsm';
-import { getSeedValue, setSeedValue, setOrgProducts } from '../storage/db';
+import { getSeedValue, setSeedValue, setOrgProducts, setOrgProfile } from '../storage/db';
 import { slugify } from '../lib/text';
 
 const ENGINEERING_PROJECT = 'PAY';
@@ -106,8 +106,9 @@ async function seedCustomers() {
     await addOrganizationToServiceDesk(serviceDesk.id, found.id);
     // Signal 3 fallback: record which products this customer uses.
     await setOrgProducts(org.name, org.products, 'seed');
+    await setOrgProfile(org.name, { keyAccount: org.keyAccount });
   }
-  log.push('Recorded products per organization (signal 3 fallback)');
+  log.push('Recorded products and key accounts per organization');
   return { done: true, log };
 }
 

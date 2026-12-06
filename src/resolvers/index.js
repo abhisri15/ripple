@@ -2,7 +2,13 @@ import Resolver from '@forge/resolver';
 import { runCheck, CHECKS } from '../spikes/checks';
 import { runSeedStep, TICKET_COUNT } from '../seed/seeder';
 import { getTicket, recentTickets, listOrgProducts, tableCounts } from '../storage/db';
-import { getIssue } from '../lib/atlassian/jira';
+import { getIssue, getProjectVersions } from '../lib/atlassian/jira';
+import { analyzeRelease } from '../impact/engine';
+import { reindexSupportTickets } from '../indexing/tickets';
+import { draftNotices } from '../notices/writer';
+import { sendNotice, updateNoticeText } from '../notices/sender';
+import { issueBriefing } from '../notices/issue-briefing';
+import { listNotices } from '../storage/db';
 
 const resolver = new Resolver();
 
@@ -26,7 +32,8 @@ resolver.define('getPanelInfo', safe(async ({ context }) => {
     return { key: other.key, summary: other.fields.summary, type: l.type.name };
   });
   const indexed = await getTicket(issueKey);
-  return { issueKey, links, indexed: Boolean(indexed), orgName: indexed ? indexed.org_name : null };
+  const ripple = await issueBriefing(issueKey);
+  return { issueKey, links, indexed: Boolean(indexed), orgName: indexed ? indexed.org_name : null, ...ripple };
 }));
 
 // ----- Ripple Lab (admin page) -----
@@ -48,6 +55,48 @@ resolver.define('getDataStatus', safe(async () => ({
   counts: await tableCounts(),
   recent: await recentTickets(8),
   orgProducts: await listOrgProducts(),
+})));
+
+resolver.define('reindexTickets', safe(async ({ payload }) => ({
+  result: await reindexSupportTickets(payload?.projectKey || 'SUP'),
+})));
+
+// ----- Release impact page (jira:projectPage) -----
+
+/** Releases of the current project, unreleased first (those are the ones about to ship). */
+resolver.define('listReleases', safe(async ({ context }) => {
+  const projectKey = context.extension.project.key;
+  const versions = await getProjectVersions(projectKey);
+  const releases = versions
+    .filter((v) => !v.archived)
+    .sort((a, b) => Number(a.released) - Number(b.released) || String(a.releaseDate || '').localeCompare(String(b.releaseDate || '')))
+    .map((v) => ({ id: v.id, name: v.name, released: v.released, releaseDate: v.releaseDate || null }));
+  return { projectKey, releases };
+}));
+
+/** Run the full impact analysis for one release (signals 1-3, LLM matcher, TWG deployment status). */
+resolver.define('analyzeRelease', safe(async ({ payload, context }) => ({
+  impact: await analyzeRelease({ versionId: payload.versionId, cloudId: context.cloudId }),
+})));
+
+// ----- Notices (Phase 2): draft -> edit -> approve & send -----
+
+resolver.define('listNotices', safe(async ({ payload }) => ({
+  notices: await listNotices(payload.releaseId),
+})));
+
+/** LLM drafts a notice per affected customer plus a support briefing, from the stored analysis. */
+resolver.define('draftNotices', safe(async ({ payload }) => ({
+  notices: await draftNotices({ versionId: payload.releaseId }),
+})));
+
+resolver.define('updateNotice', safe(async ({ payload }) => ({
+  notice: await updateNoticeText(payload.id, { subject: payload.subject, text: payload.text }),
+})));
+
+/** A human clicked "Approve & send": post it to the customer's tickets. */
+resolver.define('sendNotice', safe(async ({ payload, context }) => ({
+  notice: await sendNotice(payload.id, { accountId: context.accountId }),
 })));
 
 export const handler = resolver.getDefinitions();

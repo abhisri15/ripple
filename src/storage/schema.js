@@ -75,6 +75,12 @@ const MIGRATIONS = [
     received_at BIGINT,
     payload TEXT
   )`],
+  // Customer facts the impact engine weighs, e.g. key accounts.
+  ['v009_org_profile', `CREATE TABLE IF NOT EXISTS org_profile (
+    org_name VARCHAR(255) PRIMARY KEY,
+    key_account BOOLEAN,
+    updated_at BIGINT
+  )`],
 ];
 
 let runner = migrationRunner;
@@ -84,7 +90,7 @@ for (const [name, statement] of MIGRATIONS) {
 
 export const TABLES = [
   'ticket_index', 'org_products', 'seed_registry', 'release_impact',
-  'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event',
+  'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event', 'org_profile',
 ];
 
 let schemaReady = false;

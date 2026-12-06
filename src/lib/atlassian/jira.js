@@ -59,6 +59,10 @@ export async function getProjectVersions(key) {
   return expectOk(await jiraRequest(route`/rest/api/3/project/${key}/versions`), `Get versions of ${key}`);
 }
 
+export async function getVersion(versionId, { asApp = false } = {}) {
+  return expectOk(await jiraRequest(route`/rest/api/3/version/${versionId}`, { asApp }), `Get version ${versionId}`);
+}
+
 export async function createVersion({ name, projectId, releaseDate, description }) {
   return expectOk(
     await jiraRequest(route`/rest/api/3/version`, {
@@ -74,4 +78,20 @@ export async function createVersion({ name, projectId, releaseDate, description 
 /** All fields on the site (system + custom), including their schema type. */
 export async function getAllFields({ asApp = false } = {}) {
   return expectOk(await jiraRequest(route`/rest/api/3/field`, { asApp }), 'List fields');
+}
+
+/**
+ * Add a comment to a work item.
+ * In service spaces (JSM / CSM) `sd.public.comment` decides who sees it:
+ * internal=false -> the customer sees it ("Reply to customer"), internal=true -> agents only.
+ */
+export async function addComment(key, adfBody, { internal = false, asApp = false } = {}) {
+  return expectOk(
+    await jiraRequest(route`/rest/api/3/issue/${key}/comment`, {
+      method: 'POST',
+      asApp,
+      body: { body: adfBody, properties: [{ key: 'sd.public.comment', value: { internal } }] },
+    }),
+    `Comment on ${key}`
+  );
 }

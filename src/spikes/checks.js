@@ -42,7 +42,7 @@ export const CHECKS = {
     run: async () => llmHello(),
   },
   rovoAction: {
-    question: 'Does the Ripple agent\'s "Get release overview" action return the right customers for v4.2? (runs the action directly, no Rovo needed)',
+    question: 'Does the Ripple agent\'s "Get release overview" action return the right customers for v4.2? (runs the full impact engine, no Rovo needed)',
     run: async () => getReleaseOverview({ release: 'v4.2' }),
   },
   csmApi: {

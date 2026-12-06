@@ -73,6 +73,16 @@ const App = () => {
     setBusy(false);
   };
 
+  // ----- Re-index -----
+  const [reindexResult, setReindexResult] = useState(null);
+  const reindex = async () => {
+    setBusy(true);
+    const r = await invoke('reindexTickets', { projectKey: 'SUP' });
+    setReindexResult(r.ok ? `Re-indexed ${r.result.indexed} of ${r.result.found} tickets in ${r.result.projectKey}` : `ERROR: ${r.error}`);
+    await refreshStatus();
+    setBusy(false);
+  };
+
   return (
     <Stack space="space.300">
       <Heading as="h2">Ripple Lab</Heading>
@@ -114,7 +124,11 @@ const App = () => {
       {seedLog.length > 0 && <CodeBlock language="text" text={seedLog.join('\n')} />}
 
       <Heading as="h3">3. What Ripple has stored</Heading>
-      <Button onClick={refreshStatus} isDisabled={busy}>Refresh</Button>
+      <Inline space="space.100">
+        <Button onClick={refreshStatus} isDisabled={busy}>Refresh</Button>
+        <Button onClick={reindex} isDisabled={busy}>Re-index SUP tickets</Button>
+      </Inline>
+      {reindexResult && <Text>{reindexResult}</Text>}
       {status && !status.ok && <SectionMessage appearance="error"><Text>{status.error}</Text></SectionMessage>}
       {status && status.ok && (
         <Stack space="space.100">
