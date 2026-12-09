@@ -66,7 +66,7 @@ export const listOrgProfiles = () => query(`SELECT org_name, key_account FROM or
 
 /** Every indexed customer ticket, as the Matcher's search corpus. */
 export const listTicketsForMatching = () =>
-  query(`SELECT issue_key, org_name, summary, body FROM ticket_index ORDER BY created_at DESC LIMIT 2000`);
+  query(`SELECT issue_key, org_name, summary, body, created_at FROM ticket_index ORDER BY created_at DESC LIMIT 2000`);
 
 // ---------- release_impact ----------
 

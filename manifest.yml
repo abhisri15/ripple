@@ -220,6 +220,14 @@ permissions:
     - read:graph:deployment:external
 
 app:
+  # Required for rovo:mcp: how Rovo and AI clients discover Ripple's tools.
+  rovo:
+    tag: ripple
+    description: Find customers a release affects, draft their notices, and catch regressions
+    keywords:
+      - release-impact
+      - customers
+      - regressions
   runtime:
     name: nodejs24.x
     memoryMB: 256
