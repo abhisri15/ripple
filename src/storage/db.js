@@ -42,6 +42,12 @@ export async function setOrgProducts(orgName, products, source = 'seed') {
   }
 }
 
+/** Replace everything a customer uses with exactly `products` (the Customers editor saves this way). */
+export async function replaceOrgProducts(orgName, products, source = 'manual') {
+  await query(`DELETE FROM org_products WHERE org_name = ?`, orgName);
+  await setOrgProducts(orgName, products, source);
+}
+
 export const listOrgProducts = () => query(`SELECT org_name, product, source FROM org_products ORDER BY org_name`);
 
 // ---------- org_profile ----------
@@ -74,6 +80,19 @@ export async function saveReleaseImpact(releaseId, customers) {
       String(releaseId), c.org, c.group, c.score, JSON.stringify(c), now
     );
   }
+}
+
+export async function saveImpactSnapshot(releaseId, impact) {
+  await query(
+    `INSERT INTO impact_snapshot (release_id, body, computed_at) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE body = VALUES(body), computed_at = VALUES(computed_at)`,
+    String(releaseId), JSON.stringify(impact), Date.now()
+  );
+}
+
+export async function getImpactSnapshot(releaseId) {
+  const rows = await query(`SELECT body FROM impact_snapshot WHERE release_id = ?`, String(releaseId));
+  return rows[0] ? JSON.parse(rows[0].body) : null;
 }
 
 export async function getReleaseImpact(releaseId) {
@@ -219,9 +238,50 @@ export async function setAlertKey(id, alertKey) {
 /** Undo a claim whose bug could not be created, so the next report can try again. */
 export const dropAlertClaim = (id) => query(`DELETE FROM regression_alert WHERE id = ? AND alert_key LIKE 'pending-%'`, id);
 
+/** The alert whose bug is `alertKey` (e.g. PAY-6), if Ripple raised it. */
+export async function getAlertByKey(alertKey) {
+  const rows = await query(`SELECT * FROM regression_alert WHERE alert_key = ?`, alertKey);
+  return rows[0] ? toAlert(rows[0]) : null;
+}
+
 export async function listAlerts(releaseId) {
   const rows = await query(`SELECT * FROM regression_alert WHERE release_id = ?`, String(releaseId));
   return rows.map(toAlert);
+}
+
+// ---------- ticket_cluster (Phase 3: emerging issues not tied to any change) ----------
+
+const toCluster = (r) => ({
+  id: r.id, releaseId: r.release_id, label: r.label, issueKeys: JSON.parse(r.issue_keys || '[]'),
+  ticketCount: Number(r.ticket_count), updatedAt: Number(r.updated_at),
+});
+
+export async function listClusters(releaseId) {
+  const rows = await query(`SELECT * FROM ticket_cluster WHERE release_id = ? ORDER BY ticket_count DESC`, String(releaseId));
+  return rows.map(toCluster);
+}
+
+export async function saveCluster({ id, releaseId, label, issueKeys }) {
+  await query(
+    `INSERT INTO ticket_cluster (id, release_id, label, ticket_count, issue_keys, suspected_cause, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE ticket_count = VALUES(ticket_count), issue_keys = VALUES(issue_keys), updated_at = VALUES(updated_at)`,
+    id, String(releaseId), String(label).slice(0, 250), issueKeys.length, JSON.stringify(issueKeys), 'unknown', Date.now()
+  );
+}
+
+export async function findClusterForTicket(issueKey) {
+  const rows = await query(`SELECT * FROM ticket_cluster WHERE issue_keys LIKE ? LIMIT 1`, `%"${issueKey}"%`);
+  return rows[0] ? toCluster(rows[0]) : null;
+}
+
+/** Every stored release analysis that affects one customer (for "Get customer tickets"). */
+export async function findImpactsForOrg(orgFragment) {
+  const rows = await query(
+    `SELECT release_id, signals FROM release_impact WHERE LOWER(org_name) LIKE ? ORDER BY computed_at DESC LIMIT 10`,
+    `%${String(orgFragment).toLowerCase()}%`
+  );
+  return rows.map((r) => ({ releaseId: r.release_id, ...JSON.parse(r.signals) }));
 }
 
 // ---------- seed_registry ----------
@@ -236,15 +296,6 @@ export async function setSeedValue(seedKey, value) {
     `INSERT INTO seed_registry (seed_key, value, created_at) VALUES (?, ?, ?)
      ON DUPLICATE KEY UPDATE value = VALUES(value)`,
     seedKey, String(value), Date.now()
-  );
-}
-
-// ---------- deploy_event ----------
-
-export async function insertDeployEvent({ releaseName, environment, payload }) {
-  await query(
-    `INSERT INTO deploy_event (id, release_name, environment, received_at, payload) VALUES (?, ?, ?, ?, ?)`,
-    crypto.randomUUID(), releaseName, environment, Date.now(), JSON.stringify(payload).slice(0, 60000)
   );
 }
 

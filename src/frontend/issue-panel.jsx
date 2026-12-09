@@ -68,7 +68,7 @@ const App = () => {
     return <SectionMessage appearance="error"><Text>{info.error}</Text></SectionMessage>;
   }
 
-  const hasRipple = info.asTicket.length > 0 || info.asChange.length > 0 || info.watch;
+  const hasRipple = info.asTicket.length > 0 || info.asChange.length > 0 || info.watch || info.cluster || info.alert;
 
   return (
     <Stack space="space.200">
@@ -89,6 +89,22 @@ const App = () => {
                 : 'Ripple is watching for similar reports from other customers.'}
             </Text>
           </Stack>
+        </SectionMessage>
+      )}
+      {info.cluster && (
+        <SectionMessage appearance="information" title="Emerging issue">
+          <Text>
+            {info.cluster.issueKeys.length} tickets from different customers describe something similar ({info.cluster.issueKeys.join(', ')}).
+            No change in the release explains it.
+          </Text>
+        </SectionMessage>
+      )}
+      {info.alert && (
+        <SectionMessage appearance="error" title={`Ripple regression alert (likely ${info.alert.change})`}>
+          <Text>
+            Reported by {info.alert.orgs.join(', ')} on {info.alert.tickets.join(', ')}. When you resolve this bug,
+            Ripple drafts an "it's fixed" note for each of them.
+          </Text>
         </SectionMessage>
       )}
       {info.asTicket.length > 0 && <TicketView items={info.asTicket} />}

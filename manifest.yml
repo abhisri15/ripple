@@ -43,9 +43,6 @@ modules:
     - key: ripple-hourly
       function: hourlyCheck
       interval: hour
-  # Deploy-hook web trigger is parked for now: a *dynamic* web trigger removes the
-  # "Runs on Atlassian" badge. Re-add later as a static web trigger only if the
-  # Teamwork Graph deployment check fails. Code lives in src/webtriggers/deploy-hook.js.
 
   # ---------- AI ----------
   # Forge-hosted LLMs (Claude family). Adding this is a major version upgrade.
@@ -71,23 +68,43 @@ modules:
           Lead with a one-line summary of counts, then list customers grouped by these three groups,
           key accounts first, each with the tickets (e.g. SUP-3) and changes (e.g. PAY-1) behind it.
           Point out tickets that were "found by meaning": nobody had linked them, Ripple found them.
-          If the release is live, "afterRelease" shows new tickets that look like regressions and any
-          regression alerts (bugs Ripple opened for engineering). Mention those FIRST: they are urgent.
+          If the release is live, "afterRelease" shows new tickets that look like regressions, regression alerts
+          (bugs Ripple opened for engineering) and emerging issues (look-alike tickets the release does not explain).
+          Mention those FIRST: they are urgent.
         - For "what should I tell customer X", "brief me on v4.2" or other support questions about a release,
           call the "Get support briefing" action. Give the agent the talking points (whatToSay) and, if a
           customer is named, their notice status and text. Never reveal "at risk" status to customers;
           it is internal.
-        - For questions about a customer, call the "Get customer tickets" action.
+        - For questions about a customer (what they reported, which releases affect them, what they were told),
+          call the "Get customer tickets" action.
+        - When asked to draft or prepare notices for a release, call "Draft release notices". It only drafts:
+          say clearly that nothing was sent and that a person approves each notice on the Ripple impact page.
+        - For "any problems since the release", "is v4.2 safe", or regression questions, call "Get release overview"
+          and answer from "afterRelease": possible regressions and regression alerts, with ticket and bug keys.
+          If the release is not live yet, say so and summarise who to watch instead (at_risk customers).
+        Keep answers short: a one-line summary, then bullets. Use plain words, no internal jargon like "signal".
         Always name the tickets and issues your answer is based on. If the data doesn't answer the
         question, say so plainly. Never invent customers, tickets or changes.
       conversationStarters:
         - Which customers are affected by release v4.2?
-        - What has Brightline Logistics reported recently?
         - What should I tell Kestrel Retail about v4.2?
+        - Any problems since v4.2 went live?
+        - What has Brightline Logistics reported recently?
       actions:
         - ripple-get-release-overview
         - ripple-get-customer-tickets
         - ripple-get-support-briefing
+        - ripple-draft-release-notices
+  # The same four actions as MCP tools: usable from custom Rovo Studio agents and, once an admin
+  # turns them on, from MCP-compatible AI clients via https://mcp.atlassian.com/forge/<appId>.
+  rovo:mcp:
+    - key: ripple-mcp
+      name: Ripple
+      tools:
+        - ripple-get-release-overview
+        - ripple-get-customer-tickets
+        - ripple-get-support-briefing
+        - ripple-draft-release-notices
   action:
     - key: ripple-get-release-overview
       name: Get release overview
@@ -107,8 +124,8 @@ modules:
       function: getCustomerTickets
       actionVerb: GET
       description: |
-        Lists recent support tickets and products used for one customer organization,
-        or ticket counts for every customer when no name is given.
+        Lists recent support tickets, products used, and which releases affect one customer organization
+        (with notices sent), or ticket counts for every customer when no name is given.
       inputs:
         customer:
           title: Customer name
@@ -136,6 +153,20 @@ modules:
           required: false
           description: Customer organization name, for example Kestrel Retail
 
+    - key: ripple-draft-release-notices
+      name: Draft release notices
+      function: draftReleaseNotices
+      actionVerb: CREATE
+      description: |
+        Drafts a support briefing and one plain-English notice per affected customer for a release.
+        Never sends anything: a person reviews and approves each notice in Ripple.
+      inputs:
+        release:
+          title: Release name
+          type: string
+          required: true
+          description: The Jira release (fix version) name, for example v4.2
+
   # ---------- Storage ----------
   sql:
     - key: main
@@ -155,6 +186,8 @@ modules:
       handler: index.getCustomerTickets
     - key: getSupportBriefing
       handler: index.getSupportBriefing
+    - key: draftReleaseNotices
+      handler: index.draftReleaseNotices
     - key: releaseWatcher
       handler: index.releaseWatcher
     - key: hourlyCheck

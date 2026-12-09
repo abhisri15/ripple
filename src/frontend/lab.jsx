@@ -4,12 +4,15 @@ import ForgeReconciler, {
   CodeBlock, Textfield, Label, Spinner, List, ListItem,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { CustomersEditor, ResetDemo } from './lab-tools';
 
 /**
  * Ripple Lab: an admin page for the team (and judges) to
  *  1. run the day-1 feasibility checks and see raw evidence,
  *  2. load the fictional demo data,
- *  3. see what Ripple has stored.
+ *  3. see what Ripple has stored,
+ *  4. edit which products each customer uses (and key accounts),
+ *  5. reset the demo for another recording.
  */
 
 const SEED_STEPS = ['engineering', 'customers', 'tickets', 'links'];
@@ -77,7 +80,7 @@ const App = () => {
   const [afterLog, setAfterLog] = useState([]);
   const simulateAftershock = async () => {
     setBusy(true);
-    const log = ['Creating 3 post-release tickets, a few seconds apart (Ripple checks each one as it arrives)...'];
+    const log = ['Creating 4 post-release tickets, a few seconds apart (Ripple checks each one as it arrives)...'];
     setAfterLog([...log]);
     for (let from = 0, done = false; !done;) {
       // eslint-disable-next-line no-await-in-loop
@@ -145,7 +148,7 @@ const App = () => {
       <Text>Creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links. Safe to run more than once.</Text>
       <Button appearance="primary" onClick={loadDemoData} isDisabled={busy}>Load demo data</Button>
       {seedLog.length > 0 && <CodeBlock language="text" text={seedLog.join('\n')} />}
-      <Text>After releasing v4.2 in Jira: create 3 tickets that arrive after the release (2 describe a side effect of PAY-3, 1 is unrelated).</Text>
+      <Text>After releasing v4.2 in Jira: create 4 tickets that arrive after the release: 2 describe a side effect of PAY-3, and 2 report the same unrelated problem (an emerging issue).</Text>
       <Button onClick={simulateAftershock} isDisabled={busy}>Simulate post-release tickets</Button>
       {afterLog.length > 0 && <CodeBlock language="text" text={afterLog.join('\n')} />}
 
@@ -167,6 +170,12 @@ const App = () => {
           </List>
         </Stack>
       )}
+
+      <Heading as="h3">4. Customers and products</Heading>
+      <CustomersEditor />
+
+      <Heading as="h3">5. Reset demo</Heading>
+      <ResetDemo onDone={refreshStatus} />
     </Stack>
   );
 };

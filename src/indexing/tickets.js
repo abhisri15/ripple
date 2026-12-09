@@ -1,4 +1,4 @@
-import { getIssue, getAllFields, searchIssues } from '../lib/atlassian/jira';
+import { getIssue, getAllFields, searchAllIssues } from '../lib/atlassian/jira';
 import { adfToText } from '../lib/text';
 import { upsertTicket } from '../storage/db';
 
@@ -58,7 +58,7 @@ export async function indexIssueByKey(issueKey) {
 export async function reindexSupportTickets(projectKey = 'SUP') {
   const fieldId = await findOrgFieldId();
   const fields = ['summary', 'description', 'labels', 'project', 'created', ...(fieldId ? [fieldId] : [])];
-  const issues = await searchIssues(`project = "${projectKey}" ORDER BY created DESC`, { fields, maxResults: 100 });
+  const issues = await searchAllIssues(`project = "${projectKey}" ORDER BY created DESC`, { fields, limit: 2000 });
   let indexed = 0;
   for (const issue of issues) {
     if (await indexIssue(issue, fieldId)) indexed += 1;

@@ -54,3 +54,4 @@ Thumbs.db
 # Secrets
 .env
 .env.*
+test/.out/

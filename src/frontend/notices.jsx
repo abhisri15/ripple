@@ -18,7 +18,9 @@ const card = xcss({
   borderRadius: 'border.radius', padding: 'space.200',
 });
 
-const GROUP_LABEL = { waiting: 'Waiting for this', behaviour: 'Behaviour change', at_risk: 'At risk', live: "It's live" };
+const GROUP_LABEL = {
+  waiting: 'Waiting for this', behaviour: 'Behaviour change', at_risk: 'At risk', live: "It's live", fixed: "It's fixed",
+};
 const STATUS = { draft: 'default', sent: 'success' };
 
 const Briefing = ({ b }) => (

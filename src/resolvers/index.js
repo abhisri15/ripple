@@ -1,6 +1,8 @@
 import Resolver from '@forge/resolver';
 import { runCheck, CHECKS } from '../spikes/checks';
 import { runSeedStep, TICKET_COUNT } from '../seed/seeder';
+import { previewReset, resetDemo } from '../seed/reset';
+import { listCustomers, saveCustomer } from '../customers/profiles';
 import { getTicket, recentTickets, listOrgProducts, tableCounts } from '../storage/db';
 import { getIssue, getProjectVersions } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
@@ -8,7 +10,8 @@ import { reindexSupportTickets } from '../indexing/tickets';
 import { draftNotices } from '../notices/writer';
 import { sendNotice, updateNoticeText } from '../notices/sender';
 import { issueBriefing } from '../notices/issue-briefing';
-import { listNotices, getWatch, listWatchHits, listAlerts } from '../storage/db';
+import { listNotices, getWatch, listWatchHits, listAlerts, getImpactSnapshot, listClusters } from '../storage/db';
+import { pageMode, supportHome } from '../notices/support-home';
 
 const resolver = new Resolver();
 
@@ -57,11 +60,25 @@ resolver.define('getDataStatus', safe(async () => ({
   orgProducts: await listOrgProducts(),
 })));
 
+resolver.define('listCustomers', safe(async () => listCustomers()));
+resolver.define('saveCustomer', safe(async ({ payload }) => ({ customer: await saveCustomer(payload) })));
+
+resolver.define('previewReset', safe(async () => ({ plan: await previewReset() })));
+resolver.define('resetDemo', safe(async () => ({ result: await resetDemo() })));
+
 resolver.define('reindexTickets', safe(async ({ payload }) => ({
   result: await reindexSupportTickets(payload?.projectKey || 'SUP'),
 })));
 
 // ----- Release impact page (jira:projectPage) -----
+
+/** Which face the Ripple page shows: engineering (release impact) or support (briefing home). */
+resolver.define('getPageMode', safe(async ({ context }) => ({
+  mode: await pageMode(context.extension.project.key),
+  projectKey: context.extension.project.key,
+})));
+
+resolver.define('getSupportHome', safe(async () => supportHome()));
 
 /** Releases of the current project, unreleased first (those are the ones about to ship). */
 resolver.define('listReleases', safe(async ({ context }) => {
@@ -73,6 +90,11 @@ resolver.define('listReleases', safe(async ({ context }) => {
     .map((v) => ({ id: v.id, name: v.name, released: v.released, releaseDate: v.releaseDate || null }));
   return { projectKey, releases };
 }));
+
+/** The last stored analysis for a release (null if it was never analysed). No AI calls. */
+resolver.define('getLastImpact', safe(async ({ payload }) => ({
+  impact: await getImpactSnapshot(payload.versionId),
+})));
 
 /** Run the full impact analysis for one release (signals 1-3, LLM matcher, TWG deployment status). */
 resolver.define('analyzeRelease', safe(async ({ payload, context }) => ({
@@ -102,10 +124,14 @@ resolver.define('sendNotice', safe(async ({ payload, context }) => ({
 // ----- After release (Phase 3): watch window, checked tickets, regression alerts -----
 
 resolver.define('getWatchStatus', safe(async ({ payload }) => {
-  const [watch, hits, alerts] = await Promise.all([
-    getWatch(payload.releaseId), listWatchHits(payload.releaseId), listAlerts(payload.releaseId),
+  const [watch, hits, alerts, clusters] = await Promise.all([
+    getWatch(payload.releaseId), listWatchHits(payload.releaseId), listAlerts(payload.releaseId), listClusters(payload.releaseId),
   ]);
-  return { watch, hits, alerts: alerts.filter((a) => !a.alertKey.startsWith('pending-')), now: Date.now() };
+  return {
+    watch, hits, now: Date.now(),
+    alerts: alerts.filter((a) => !a.alertKey.startsWith('pending-')),
+    clusters: clusters.filter((c) => c.issueKeys.length >= 2),
+  };
 }));
 
 export const handler = resolver.getDefinitions();

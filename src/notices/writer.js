@@ -236,3 +236,49 @@ export async function draftLiveNotices({ versionId, asApp = true }) {
   }
   return todo.length;
 }
+
+// ---------- "it's fixed" notices (closing the loop on a regression) ----------
+
+export const fixedNoticeId = (releaseId, org) => `${releaseId}:fixed:${slugify(org)}`.slice(0, 64);
+
+function fixedPrompt(org, tickets, releaseName) {
+  return [
+    `Write a very short message from ${COMPANY} Support to the business customer ${org}.`,
+    `After release ${releaseName}, they reported a problem in ticket(s) ${tickets.join(', ')}.`,
+    'Our engineering team has now fixed the cause.',
+    'Rules: at most 80 words, warm and plain. Apologise once, briefly. Mention their ticket numbers.',
+    'Say support will confirm on the ticket once the fix is live for them. Give NO dates and NO internal keys like PAY-6.',
+    'Reply with JSON only: {"subject":"at most 8 words","text":"the message, paragraphs separated by blank lines"}',
+  ].join('\n');
+}
+
+/**
+ * A regression bug Ripple raised was resolved: draft an "it's fixed" note for each customer who reported it.
+ * Drafts only, like every other notice. Returns how many were drafted.
+ */
+export async function draftFixedNotices({ alert, ticketsByOrg, releaseName }) {
+  const existing = new Set((await listNotices(alert.releaseId)).map((n) => n.id));
+  const todo = Object.entries(ticketsByOrg).filter(([org]) => !existing.has(fixedNoticeId(alert.releaseId, org)));
+  const drafts = await Promise.all(todo.map(async ([org, tickets]) => {
+    try {
+      const reply = await askJson(fixedPrompt(org, tickets, releaseName));
+      if (!reply.subject || !reply.text) throw new Error('Missing subject or text');
+      return { subject: String(reply.subject).slice(0, 120), text: String(reply.text).slice(0, 2000), method: 'llm' };
+    } catch (error) {
+      console.warn(`Fixed notice LLM failed for ${org}: ${error.message}`);
+      return {
+        subject: `Update on ${tickets.join(', ')}`,
+        text: `Hi ${org} team,\n\nSorry for the trouble with ${tickets.join(', ')}. Our engineers have fixed the cause, and we will confirm here once the fix is live for you.\n\n${COMPANY} Support`,
+        method: 'template',
+      };
+    }
+  }));
+  for (let i = 0; i < todo.length; i += 1) {
+    const [org, tickets] = todo[i];
+    await saveNotice({
+      id: fixedNoticeId(alert.releaseId, org), releaseId: alert.releaseId, org, kind: 'fixed', status: 'draft',
+      content: { ...drafts[i], keyAccount: false, groups: ['fixed'], tickets, sentTo: [], sentAt: null, alertKey: alert.alertKey },
+    });
+  }
+  return todo.length;
+}

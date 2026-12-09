@@ -1,39 +1,93 @@
-# Forge Hello World
+# Ripple
 
-This project contains a Forge app written in Javascript that displays `Hello World!` in a Jira issue panel. 
+**Know which customers a release will affect before you ship it, tell them in their own words, and catch regressions the day it goes live.**
 
-See [developer.atlassian.com/platform/forge/](https://developer.atlassian.com/platform/forge) for documentation and tutorials explaining Forge.
+Ripple is a Forge app for Jira, Jira Service Management and Customer Service Management (Codegeist 2026). It connects engineering releases (Jira versions) to customer support tickets and customer organizations, then helps both sides act:
 
-## Requirements
+- **Engineers and release managers** see who a release touches and why, before shipping.
+- **Support agents** get a briefing, ready-to-approve customer notices, and live regression alerts.
+- **Customers** hear "your fix is coming" and "it's live" without asking.
 
-See [Set up Forge](https://developer.atlassian.com/platform/forge/set-up-forge/) for instructions to get set up.
+It runs entirely on Atlassian: UI Kit screens, Forge SQL storage, Forge LLM (Claude Haiku), Rovo, and the Teamwork Graph. No external servers, and no data leaves the platform.
 
-## Quick start
+## What it does
 
-- Modify your app frontend by editing the `src/frontend/index.jsx` file.
+| Phase | What happens | Where you see it |
+| --- | --- | --- |
+| **Find** | For a release, Ripple combines 3 signals per customer: tickets **linked** to its changes, tickets it **finds by meaning** (keyword shortlist + LLM judge), and which customers **use the product** each change touches. Customers are grouped into *waiting for this*, *behaviour change* and *at risk*, with key accounts weighted higher. | **Ripple impact** page in the engineering space sidebar, issue panel, Rovo |
+| **Tell** | The LLM drafts one plain-English notice per customer (good news + heads-ups, never internal keys or risk) and a support briefing (each change in customer words, what to say, who to expect). A person edits and approves each notice; Ripple posts it as a public reply on the customer's tickets. | Ripple impact page, issue panel on tickets, Rovo |
+| **Watch** | When the release is marked **Released** in Jira, Ripple starts a 7-day watch, drafts "it's live" notes for waiting customers, and judges every new ticket: is it caused by something we just shipped? Two customers (or one key account) with the same suspected cause opens a **"Possible regression"** bug in the engineering space, assigned to the change's owner (High priority for key accounts) and linked to the change and the tickets. Look-alike tickets that no change explains are grouped as an **emerging issue**. | After release section, issue panel, the new bug, Rovo |
+| **Close the loop** | When engineering resolves a regression bug Ripple raised, Ripple drafts an "it's fixed" note for every customer who reported it and tells their agents. | Notices on the Ripple impact page, internal notes on tickets |
 
-- Modify your app backend by editing the `src/resolvers/index.js` file to define resolver functions. See [Forge resolvers](https://developer.atlassian.com/platform/forge/runtime-reference/custom-ui-resolver/) for documentation on resolver functions.
+Inside a **service space** (like SUP) the same Ripple page becomes the **support home**: every release Ripple knows about, live ones first, with the briefing, the customers to expect, regression alerts, emerging issues and how many notices went out.
 
-- Build and deploy your app by running:
+The **Ripple** Rovo agent answers "Which customers are affected by v4.2?", "What should I tell Kestrel Retail about v4.2?" and "Any problems since v4.2 went live?", and can **draft** a release's notices on request (never send). Its four actions are also exposed as **MCP tools** (`rovo:mcp`).
+
+## Architecture
+
 ```
+Jira PAY space ──┐                                   ┌─> Ripple impact page (jira:projectPage)
+CSM SUP space ───┤   Ripple Forge app                ├─> Ripple issue panel (jira:issuePanel)
+Teamwork Graph ──┼─> indexer · impact engine ·       ├─> Ripple agent (rovo:agent) + MCP tools (rovo:mcp)
+Jira events ─────┘   notice writer · watcher         └─> Ripple Lab (jira:adminPage)
+                     Forge SQL (12 tables) · Forge LLM
+```
+
+| Folder | Contents |
+| --- | --- |
+| `src/indexing/` | Turns support tickets into searchable text in `ticket_index` (customer from the CSM Organization field) |
+| `src/impact/` | `text-match.js` (BM25 + synonyms), `llm-judge.js`, `engine.js` (3 signals, groups, scores, live status) |
+| `src/notices/` | `writer.js` (customer notices, briefing, it's-live and it's-fixed notes), `sender.js` (approve and send), `issue-briefing.js`, `support-home.js` |
+| `src/watch/` | `release.js` (release detected, watch window), `regression.js` (judge new tickets, raise alerts), `clusters.js` (emerging issues), `resolution.js` (close the loop) |
+| `src/customers/` | Products and key accounts per customer (signal 3 input) |
+| `src/rovo/` | Rovo / MCP actions |
+| `src/seed/` | Fictional demo data (Acme Payroll), the seeder and Reset demo |
+| `src/storage/` | Forge SQL migrations and queries |
+| `src/frontend/` | UI Kit screens |
+| `test/` | Offline end-to-end tests on fake Jira and a fake LLM (`npm test`) |
+
+## Run it yourself (about 45 minutes)
+
+You need: an Atlassian account and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), Node.js 24, and the Forge CLI.
+
+```bash
+npm install -g @forge/cli@latest
+forge login                      # email + API token
+forge site provision             # your own demo site with Jira, JSM, CSM and Rovo (90 days)
+
+git clone https://github.com/abhisri15/ripple.git && cd ripple
+npm install
+forge register Ripple            # gives the app your own app id (don't commit this change)
 forge deploy
+forge install --demo-site        # choose Jira
 ```
 
-- Install your app in an Atlassian site by running:
-```
-forge install
+Then, on your demo site:
+
+1. **Create two spaces with exactly these keys.** `SUP` ("Acme Support"): Customer Service Management template. `PAY` ("Payroll Engine"): Software, Kanban, company-managed.
+2. **Jira settings > Apps > Ripple Lab**: click **Run all checks** (the optional CSM API check may fail), then **Load demo data**.
+3. **PAY > Ripple impact** (sidebar): choose v4.2, **Analyze impact**, then **Draft notices with AI** and send one.
+4. **Ask Rovo > change agent > Ripple** and try the conversation starters.
+5. **Phase 3**: in PAY, open release v4.2 and click **Release**. Then in Ripple Lab click **Simulate post-release tickets** (4 tickets: 2 regressions, 2 look-alikes) and look at **After release**, the new bug in PAY, and **SUP > Ripple impact** (the support home).
+6. **Close the loop**: move the new regression bug to Done. "It's fixed" drafts appear in the notices list.
+7. **Ripple Lab > Reset demo** puts everything back to "before the release" to run it again.
+
+Expected result on fresh demo data: 4 customers affected (4 waiting, 4 behaviour change, 2 at risk, 2 key accounts). Kestrel Retail's SUP-3 and SUP-8 and Harbor Health's SUP-5 are found by meaning, and Orchid Hotels is not affected.
+
+## Develop
+
+```bash
+npm test                         # offline end-to-end tests, no Atlassian site needed
+forge lint
+forge deploy -e <your-env>       # team members: forge environments create, then deploy to your own env
+forge logs -e <your-env>
 ```
 
-- Develop your app by running `forge tunnel` to proxy invocations locally:
-```
-forge tunnel
-```
+## Known limitations
 
-### Notes
-- Use the `forge deploy` command when you want to persist code changes.
-- Use the `forge install` command when you want to install the app on a new site.
-- Once the app is installed on a site, the site picks up the new app changes you deploy without needing to rerun the install command.
+- **Product usage** is kept in Ripple (Ripple Lab > Customers and products, or the seeder). CSM customer profiles aren't readable from Forge through the API yet.
+- **Live status** uses Teamwork Graph deployments. With no deployment data, a release marked Released in Jira counts as live.
+- Ripple reads up to 2,000 support tickets per site, and the LLM reviews the 6 best keyword candidates per change.
+- Rovo needs a site with Rovo, such as a Forge demo site.
 
-## Support
-
-See [Get help](https://developer.atlassian.com/platform/forge/get-help/) for how to get help and provide feedback.
+All demo data is fictional.
