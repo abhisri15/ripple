@@ -8,6 +8,7 @@ import { analyzeRelease } from '../impact/engine';
 import { draftNotices } from '../notices/writer';
 import { getAppState, getSeedValue, setAppState } from '../storage/db';
 import { ensureSchema } from '../storage/schema';
+import { adoptExistingDemoData } from './adopt';
 
 /**
  * First-run demo setup.
@@ -17,7 +18,8 @@ import { ensureSchema } from '../storage/schema';
  * the job prepares everything so Ripple's pages are full when someone opens them:
  *
  *   projects  -> create PAY (company-managed Kanban software) and SUP (Customer Service Management)
- *   seed      -> Ripple's fictional demo data (release v4.2, PAY issues, 5 customers, 8 tickets, links)
+ *   seed      -> Ripple's fictional demo data (release v4.2, PAY issues, 5 customers, 8 tickets, links);
+ *                demo issues already in Jira (e.g. after a reinstall) are re-adopted, never duplicated
  *   index     -> index the seeded customer tickets
  *   analyze   -> analyse release v4.2 (who it affects and why)
  *   notices   -> draft the support briefing and the customer notices (NEVER sent automatically)
@@ -164,9 +166,10 @@ async function releaseId() {
 const STEP_RUNNERS = {
   projects: async (state) => ensureProjects(state.leadAccountId),
   seed: async () => {
-    const log = [];
+    // Reinstall-safe: adopt demo issues already in Jira so the seeder never duplicates them.
+    const log = await adoptExistingDemoData();
     for (const step of ['engineering', 'customers', 'tickets', 'links']) await seedStep(step, log);
-    return log.slice(-3);
+    return [log[0], ...log.slice(-2)];
   },
   index: async () => {
     const r = await reindexSupportTickets('SUP');
@@ -178,7 +181,9 @@ const STEP_RUNNERS = {
   },
   notices: async () => {
     const notices = await draftNotices({ versionId: await releaseId(), asApp: true });
-    return [`Drafted ${notices.length} notices (none sent)`];
+    const drafts = notices.filter((n) => n.status === 'draft').length;
+    const sentEarlier = notices.filter((n) => n.status === 'sent').length;
+    return [`${drafts} drafts ready for review${sentEarlier ? ` (${sentEarlier} sent earlier, kept)` : ''}; nothing was sent`];
   },
 };
 

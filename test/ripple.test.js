@@ -15,7 +15,9 @@ import { onInstall } from '../src/triggers/lifecycle';
 import { pushed } from './fakes/events';
 import { seeder } from './fakes/seeder';
 import { textToAdf } from '../src/lib/text';
-import { calls, resolved, projects } from './fakes/jira';
+import { calls, resolved, projects, existingDemoIssues } from './fakes/jira';
+import { adoptExistingDemoData } from '../src/setup/adopt';
+import { getSeedValue } from './fakes/db';
 import { llm } from './fakes/llm';
 import { version, RELEASE_ID } from './fakes/data';
 import { addTicket, listAlerts, listNotices, resetDb } from './fakes/db';
@@ -272,6 +274,21 @@ test('demo setup: reuses existing demo spaces and resumes after a transient fail
   assert.equal(calls.created.length, createdBefore, 'existing demo spaces reused, not recreated');
   assert.equal(seeder.runs.engineering, 2, 'the seed step re-ran from its start (seeder steps are idempotent)');
   assert.equal(seeder.runs.customers, 1);
+});
+
+test('demo setup: after a reinstall, demo issues already in Jira are re-adopted (no duplicates)', async () => {
+  resetDb();
+  existingDemoIssues.push(
+    { key: 'PAY-1', fields: { summary: 'Overtime multiplier ignored for night shifts', issuelinks: [] } },
+    { key: 'SUP-1', fields: { summary: 'Night shift overtime paid at 1x instead of 1.5x', issuelinks: [{ outwardIssue: { key: 'PAY-1' } }] } },
+  );
+  const log = await adoptExistingDemoData();
+  assert.match(log[0], /Found 2 existing demo items/);
+  assert.equal(await getSeedValue('pay:night-ot'), 'PAY-1');
+  assert.equal(await getSeedValue('sup:t1'), 'SUP-1');
+  assert.equal(await getSeedValue('link:t1:night-ot'), 'yes', 'existing link is not created again');
+  assert.equal(await getSeedValue('version:v4.2'), '10100');
+  existingDemoIssues.splice(0);
 });
 
 // ---------- run ----------

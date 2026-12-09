@@ -6,7 +6,9 @@ export const reset = () => Object.values(calls).forEach((list) => list.splice(0)
 
 export const getVersion = async () => ({ ...version });
 export const searchIssues = async () => payIssues();
-export const searchAllIssues = async () => payIssues();
+// Demo issues "already in Jira" for the adoption test (empty unless a test fills it).
+export const existingDemoIssues = [];
+export const searchAllIssues = async (jql) => (/ripple-seed/.test(jql) ? existingDemoIssues : payIssues());
 // Issues whose status category is "done" (tests mark a regression bug resolved by adding its key).
 export const resolved = new Set();
 export const getIssue = async (key) => ({
