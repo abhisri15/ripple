@@ -1,7 +1,9 @@
 import { searchIssues } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
-import { query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits, listClusters, findImpactsForOrg } from '../storage/db';
-import { getVersion } from '../lib/atlassian/jira';
+import {
+  query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits, listClusters, findImpactsForOrg, getImpactSnapshot,
+} from '../storage/db';
+import { getIssue, getVersion } from '../lib/atlassian/jira';
 import { draftNotices } from '../notices/writer';
 
 /**
@@ -16,6 +18,18 @@ async function findRelease(name) {
   return issues[0]?.fields?.fixVersions?.find((v) => v.name === name) || null;
 }
 
+const REUSE_FOR_MS = 15 * 60 * 1000;
+
+/**
+ * The release's analysis, reusing one from the last 15 minutes: follow-up questions in Rovo
+ * answer in about a second instead of re-running the AI matcher every time.
+ */
+async function freshImpact(versionId) {
+  const snapshot = await getImpactSnapshot(versionId);
+  if (snapshot && Date.now() - Date.parse(snapshot.generatedAt) < REUSE_FOR_MS) return snapshot;
+  return analyzeRelease({ versionId, useLlm: true, asApp: true });
+}
+
 /**
  * "Which customers are affected by release v4.2?"
  * Runs the full Impact engine (linked tickets + tickets found by meaning + product usage)
@@ -28,7 +42,7 @@ export async function getReleaseOverview(payload) {
   const version = await findRelease(release);
   if (!version) return { release, message: `I couldn't find a release called ${release} with any work in it.` };
 
-  const impact = await analyzeRelease({ versionId: version.id, useLlm: true, asApp: true });
+  const impact = await freshImpact(version.id);
   const [watch, alerts, hits] = await Promise.all([getWatch(version.id), listAlerts(version.id), listWatchHits(version.id)]);
   return {
     afterRelease: watch
@@ -37,8 +51,12 @@ export async function getReleaseOverview(payload) {
         watchingUntil: new Date(watch.endsAt).toISOString().slice(0, 10),
         newTicketsChecked: hits.length,
         possibleRegressions: hits.filter((h) => h.related).map((h) => `${h.issueKey} (${h.org}) likely caused by ${h.change}: ${h.reason}`),
-        regressionAlerts: alerts.filter((a) => !a.alertKey.startsWith('pending-'))
-          .map((a) => `${a.alertKey}: ${a.change} suspected, reported by ${a.orgs.join(', ')} (${a.tickets.join(', ')})`),
+        regressionAlerts: await Promise.all(alerts.filter((a) => !a.alertKey.startsWith('pending-')).map(async (a) => {
+          const bug = await getIssue(a.alertKey, { asApp: true }).catch(() => null);
+          const done = bug?.fields?.status?.statusCategory?.key === 'done';
+          return `${a.alertKey} (${done ? "RESOLVED: it's-fixed notes drafted for the customers" : 'open'}): `
+            + `${a.change} suspected, reported by ${a.orgs.join(', ')} (${a.tickets.join(', ')})`;
+        })),
         emergingIssues: (await listClusters(version.id)).filter((c) => c.issueKeys.length >= 2)
           .map((c) => `"${c.label}": ${c.issueKeys.join(', ')} (not explained by this release)`),
       }

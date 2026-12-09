@@ -2,7 +2,7 @@ import { getVersion, searchIssues } from '../lib/atlassian/jira';
 import { twgWorkItemDeployments, workItemAri } from '../lib/atlassian/twg';
 import { adfToText } from '../lib/text';
 import {
-  listTicketsForMatching, listOrgProducts, listOrgProfiles, saveReleaseImpact, saveImpactSnapshot,
+  listTicketsForMatching, listOrgProducts, listOrgProfiles, saveReleaseImpact, saveImpactSnapshot, getWatch,
 } from '../storage/db';
 import { shortlist } from './text-match';
 import { judgeCandidates } from './llm-judge';
@@ -106,9 +106,12 @@ async function deploymentStatus(change, cloudId) {
 export async function analyzeRelease({ versionId, cloudId, useLlm = true, asApp = false }) {
   const started = Date.now();
   const { version, changes } = await loadChanges(versionId, asApp);
-  const [tickets, orgProducts, profiles] = await Promise.all([
-    listTicketsForMatching(), listOrgProducts(), listOrgProfiles(),
+  const [allTickets, orgProducts, profiles, watch] = await Promise.all([
+    listTicketsForMatching(), listOrgProducts(), listOrgProfiles(), getWatch(versionId),
   ]);
+  // Once a release is live, tickets raised after it went live are about the release (possible
+  // regressions, handled by the watcher), not problems it fixes. Only earlier tickets count here.
+  const tickets = watch ? allTickets.filter((t) => Number(t.created_at) < watch.startsAt) : allTickets;
   const ticketByKey = Object.fromEntries(tickets.map((t) => [t.issue_key, t]));
   const keyAccounts = new Set(profiles.filter((p) => Number(p.key_account) === 1).map((p) => p.org_name));
 

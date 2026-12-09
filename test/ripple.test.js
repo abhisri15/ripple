@@ -9,7 +9,7 @@ import { checkTicketForRegression } from '../src/watch/regression';
 import { listCustomers, saveCustomer } from '../src/customers/profiles';
 import { onEngineeringIssueUpdated } from '../src/watch/resolution';
 import { pageMode, supportHome } from '../src/notices/support-home';
-import { draftReleaseNotices, getCustomerTickets } from '../src/rovo/actions';
+import { draftReleaseNotices, getCustomerTickets, getReleaseOverview } from '../src/rovo/actions';
 import { textToAdf } from '../src/lib/text';
 import { calls, resolved } from './fakes/jira';
 import { llm } from './fakes/llm';
@@ -125,6 +125,13 @@ test('regressions: key account alerts at once, unrelated ignored, later reports 
   assert.ok((await issueBriefing('SUP-10')).watch.alertKey, 'panel shows the regression');
 });
 
+test('re-analysing a live release never counts its regressions as "waiting for a fix"', async () => {
+  const impact = await analyzeRelease({ versionId: RELEASE_ID });
+  const waitingTickets = impact.customers.flatMap((c) => c.waiting.map((w) => w.ticket));
+  assert.ok(!waitingTickets.includes('SUP-9') && !waitingTickets.includes('SUP-10'));
+  assert.equal(impact.totals.ticketsSearched, 8, 'only tickets from before the release went live');
+});
+
 test('regression bug is routed to the change owner, High priority for a key account', async () => {
   const [alert] = await listAlerts(RELEASE_ID);
   const routing = calls.edits.find((e) => e.key === alert.alertKey && e.body.fields?.assignee);
@@ -181,6 +188,15 @@ test('Rovo: draft notices action and customer release history', async () => {
   const kestrel = await getCustomerTickets({ customer: 'Kestrel' });
   assert.equal(kestrel.releases[0].release, 'v4.2');
   assert.ok(kestrel.releases[0].notices.some((n) => n.startsWith('customer: sent')));
+});
+
+test('Rovo reuses a fresh analysis instead of calling the AI again', async () => {
+  await analyzeRelease({ versionId: RELEASE_ID });
+  const before = llm.calls;
+  const overview = await getReleaseOverview({ release: 'v4.2' });
+  assert.equal(llm.calls, before, 'no new LLM calls within 15 minutes');
+  assert.equal(overview.customers.length, 4);
+  assert.match(overview.afterRelease.regressionAlerts[0], /RESOLVED/);
 });
 
 test('text to ADF keeps paragraphs and line breaks', () => {
