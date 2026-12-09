@@ -86,10 +86,12 @@ export const TICKETS = [
 /**
  * Phase 3 demo: tickets that arrive AFTER v4.2 is released.
  * a1 + a2 describe a side effect of PAY-3 (cross-midnight refactor) from two customers, one a key account.
- * a3 is unrelated, to show Ripple doesn't flag everything.
+ * a3 + a4 have nothing to do with v4.2's changes, but two customers report the same thing:
+ * Ripple groups them as an "emerging issue" instead of blaming the release.
  */
 export const AFTERSHOCK = [
   { id: 'a1', org: 'Brightline Logistics', summary: 'Holiday hours lost on overnight shift since the update', description: 'Since the new version, a night shift that starts at 21:00 on a public holiday loses its holiday hours after midnight. Drivers are underpaid for the holiday.' },
   { id: 'a2', org: 'Kestrel Retail', summary: 'Saturday night hours now counted on Sunday after update', description: 'Since this week\'s update, hours for shifts starting Saturday 22:00 are all counted on Sunday, so weekend rates are wrong on the timesheet.' },
-  { id: 'a3', org: 'Orchid Hotels', summary: 'Can we export payslips to CSV?', description: 'Our finance team would like a CSV export of all payslips for the month.' },
+  { id: 'a3', org: 'Orchid Hotels', summary: 'Payslip CSV export is missing columns', description: 'The monthly payslip CSV export no longer includes the cost centre and employee ID columns our finance team needs.' },
+  { id: 'a4', org: 'Summit Staffing', summary: 'Cost centre column gone from payslip CSV export', description: 'Our payslip CSV export for finance is missing the cost centre column this month, so we cannot reconcile payroll.' },
 ];

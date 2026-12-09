@@ -23,6 +23,28 @@ export async function searchIssues(jql, { fields = ['summary'], maxResults = 50,
   return data.issues || [];
 }
 
+/**
+ * Like searchIssues, but follows nextPageToken until every match is read (or `limit` is reached).
+ * The /search/jql endpoint pages with a token instead of startAt.
+ */
+export async function searchAllIssues(jql, { fields = ['summary'], limit = 1000, asApp = false } = {}) {
+  const all = [];
+  let nextPageToken;
+  do {
+    const data = expectOk(
+      await jiraRequest(route`/rest/api/3/search/jql`, {
+        method: 'POST',
+        body: { jql, fields, maxResults: 100, ...(nextPageToken ? { nextPageToken } : {}) },
+        asApp,
+      }),
+      'Search issues'
+    );
+    all.push(...(data.issues || []));
+    nextPageToken = data.nextPageToken;
+  } while (nextPageToken && all.length < limit);
+  return all.slice(0, limit);
+}
+
 export async function createIssue(fields, { asApp = false } = {}) {
   return expectOk(
     await jiraRequest(route`/rest/api/3/issue`, { method: 'POST', asApp, body: { fields } }),
@@ -31,9 +53,10 @@ export async function createIssue(fields, { asApp = false } = {}) {
 }
 
 /** Edit an issue. Pass `fields` to set values and/or `update` for add/remove operations. */
-export async function editIssue(key, { fields, update } = {}) {
+export async function editIssue(key, { fields, update } = {}, { asApp = false } = {}) {
   return jiraRequest(route`/rest/api/3/issue/${key}`, {
     method: 'PUT',
+    asApp,
     body: { ...(fields ? { fields } : {}), ...(update ? { update } : {}) },
   });
 }
@@ -94,5 +117,18 @@ export async function addComment(key, adfBody, { internal = false, asApp = false
       body: { body: adfBody, properties: [{ key: 'sd.public.comment', value: { internal } }] },
     }),
     `Comment on ${key}`
+  );
+}
+
+/** Permanently delete a work item. Only used by the demo reset, for items Ripple itself created. */
+export async function deleteIssue(key) {
+  return jiraRequest(route`/rest/api/3/issue/${key}`, { method: 'DELETE' });
+}
+
+/** Change a release (Jira version), e.g. { released: false } to un-release it. */
+export async function updateVersion(versionId, body) {
+  return expectOk(
+    await jiraRequest(route`/rest/api/3/version/${versionId}`, { method: 'PUT', body }),
+    `Update version ${versionId}`
   );
 }

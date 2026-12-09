@@ -1,6 +1,7 @@
 import { searchIssues } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
-import { query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits } from '../storage/db';
+import { query, getReleaseImpact, listNotices, getWatch, listAlerts, listWatchHits, listClusters, findImpactsForOrg } from '../storage/db';
+import { getVersion } from '../lib/atlassian/jira';
 import { draftNotices } from '../notices/writer';
 
 /**
@@ -38,6 +39,8 @@ export async function getReleaseOverview(payload) {
         possibleRegressions: hits.filter((h) => h.related).map((h) => `${h.issueKey} (${h.org}) likely caused by ${h.change}: ${h.reason}`),
         regressionAlerts: alerts.filter((a) => !a.alertKey.startsWith('pending-'))
           .map((a) => `${a.alertKey}: ${a.change} suspected, reported by ${a.orgs.join(', ')} (${a.tickets.join(', ')})`),
+        emergingIssues: (await listClusters(version.id)).filter((c) => c.issueKeys.length >= 2)
+          .map((c) => `"${c.label}": ${c.issueKeys.join(', ')} (not explained by this release)`),
       }
       : 'Not released yet',
     release: impact.release.name,
@@ -81,8 +84,22 @@ export async function getCustomerTickets(payload) {
     `SELECT product FROM org_products WHERE LOWER(org_name) LIKE ?`,
     `%${customer.toLowerCase()}%`
   );
+  // Which releases affect this customer, and what they've been told.
+  const releases = [];
+  for (const row of await findImpactsForOrg(customer)) {
+    const version = await getVersion(row.releaseId, { asApp: true }).catch(() => null);
+    const notices = (await listNotices(row.releaseId)).filter((n) => n.org === row.org && n.kind !== 'briefing');
+    releases.push({
+      release: version ? version.name : row.releaseId,
+      released: version ? version.released : null,
+      groups: row.groups,
+      waitingFor: row.waiting.map((w) => `${w.change} via ${w.ticket}`),
+      notices: notices.map((n) => `${n.kind}: ${n.status}${n.sentAt ? ` on ${n.sentAt.slice(0, 10)}` : ''}`),
+    });
+  }
   return {
     customer,
+    releases,
     productsUsed: products.map((p) => p.product),
     tickets: rows.map((r) => ({ key: r.issue_key, summary: r.summary, details: (r.body || '').slice(0, 300) })),
   };
@@ -124,5 +141,30 @@ export async function getSupportBriefing(payload) {
     customerNotice: notice
       ? { status: notice.status, subject: notice.subject, text: notice.text, sentTo: notice.sentTo, sentAt: notice.sentAt }
       : 'No customer notice (only internal watching needed).',
+  };
+}
+
+/**
+ * "Draft the customer notices for v4.2." (a CREATE action: Rovo asks the user to confirm first)
+ * Drafts only. Nothing is sent: a person approves each notice on the Ripple impact page.
+ */
+export async function draftReleaseNotices(payload) {
+  const release = String(payload?.release || '').trim().replace(/"/g, '');
+  if (!release) return { error: 'Please tell me which release, e.g. "v4.2".' };
+  const version = await findRelease(release);
+  if (!version) return { release, message: `I couldn't find a release called ${release} with any work in it.` };
+
+  if ((await getReleaseImpact(version.id)).length === 0) {
+    await analyzeRelease({ versionId: version.id, useLlm: true, asApp: true });
+  }
+  const notices = await draftNotices({ versionId: version.id, asApp: true });
+  const briefing = notices.find((n) => n.kind === 'briefing');
+  return {
+    release,
+    message: 'Drafted. Nothing was sent: review and approve each notice on the Ripple impact page of the release space.',
+    briefingSummary: briefing ? briefing.summary : null,
+    notices: notices.filter((n) => n.kind !== 'briefing').map((n) => ({
+      customer: n.org, kind: n.kind, status: n.status, subject: n.subject, willPostOn: n.tickets,
+    })),
   };
 }

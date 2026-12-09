@@ -6,9 +6,11 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import { NoticesSection } from './notices';
 import { AfterRelease } from './after-release';
+import { SupportHome } from './support-home';
 
 /**
- * Ripple release impact page (a page in each Jira project's sidebar).
+ * Ripple page (in each space's sidebar). In engineering spaces: release impact.
+ * In service spaces it becomes the support home (support-home.jsx).
  * Pick a release -> "Analyze impact" -> see which customers it affects and why,
  * before you ship it.
  */
@@ -43,7 +45,8 @@ const StatBox = ({ label, value, appearance }) => (
   </Stack>
 );
 
-const App = () => {
+/** Engineering face: pick a release and see who it affects. */
+const EngineeringView = () => {
   const [releases, setReleases] = useState(null);
   const [selected, setSelected] = useState(null);
   const [impact, setImpact] = useState(null);
@@ -61,6 +64,15 @@ const App = () => {
       if (options.length > 0) setSelected(options[0]);
     });
   }, []);
+
+  // Show the last analysis of the chosen release straight away (stored, no AI calls).
+  useEffect(() => {
+    if (!selected) return;
+    setImpact(null);
+    invoke('getLastImpact', { versionId: selected.value }).then((r) => {
+      if (r.ok && r.impact) setImpact(r.impact);
+    });
+  }, [selected && selected.value]);
 
   const analyze = async () => {
     if (!selected) return;
@@ -98,7 +110,7 @@ const App = () => {
           </Stack>
         ),
       },
-      { key: 'deployed', content: <Lozenge appearance={ch.deployed.startsWith('deployed') ? 'success' : 'default'}>{ch.deployed}</Lozenge> },
+      { key: 'deployed', content: <Lozenge appearance={ch.deployed.startsWith('deployed') || ch.deployed === 'released in Jira' ? 'success' : 'default'}>{ch.deployed}</Lozenge> },
     ],
   }));
 
@@ -115,14 +127,22 @@ const App = () => {
             inputId="release"
             options={releases || []}
             value={selected}
-            onChange={(option) => { setSelected(option); setImpact(null); }}
+            onChange={(option) => setSelected(option)}
             placeholder="Choose a release"
           />
         </Box>
         <LoadingButton appearance="primary" isLoading={busy} isDisabled={!selected} onClick={analyze}>
-          Analyze impact
+          {impact ? 'Analyze again' : 'Analyze impact'}
         </LoadingButton>
       </Inline>
+      {impact && (
+        <Text><Em>Last analysed {new Date(impact.generatedAt).toLocaleString()}. Analyze again after tickets or customers change.</Em></Text>
+      )}
+      {selected && !impact && !busy && (
+        <SectionMessage appearance="information">
+          <Text>Not analysed yet. Click Analyze impact: Ripple reads the release's changes and every customer ticket (about 5 seconds).</Text>
+        </SectionMessage>
+      )}
 
       {releases && releases.length === 0 && (
         <SectionMessage appearance="information"><Text>This space has no releases yet.</Text></SectionMessage>
@@ -174,6 +194,16 @@ const App = () => {
       )}
     </Stack>
   );
+};
+
+/** The same page shows a different face per space: support home in service spaces, release impact elsewhere. */
+const App = () => {
+  const [mode, setMode] = useState(null);
+  useEffect(() => {
+    invoke('getPageMode').then((r) => setMode(r.ok ? r.mode : 'engineering'));
+  }, []);
+  if (!mode) return <Spinner label="Loading Ripple" />;
+  return mode === 'support' ? <SupportHome /> : <EngineeringView />;
 };
 
 ForgeReconciler.render(

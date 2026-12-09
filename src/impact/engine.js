@@ -2,7 +2,7 @@ import { getVersion, searchIssues } from '../lib/atlassian/jira';
 import { twgWorkItemDeployments, workItemAri } from '../lib/atlassian/twg';
 import { adfToText } from '../lib/text';
 import {
-  listTicketsForMatching, listOrgProducts, listOrgProfiles, saveReleaseImpact,
+  listTicketsForMatching, listOrgProducts, listOrgProfiles, saveReleaseImpact, saveImpactSnapshot,
 } from '../storage/db';
 import { shortlist } from './text-match';
 import { judgeCandidates } from './llm-judge';
@@ -29,7 +29,7 @@ const KEYWORD_FALLBACK_SCORE = 6; // keyword score needed if the LLM is unavaila
 export async function loadChanges(versionId, asApp) {
   const version = await getVersion(versionId, { asApp });
   const issues = await searchIssues(`fixVersion = ${Number(versionId)} ORDER BY key ASC`, {
-    fields: ['summary', 'description', 'labels', 'issuelinks', 'status'],
+    fields: ['summary', 'description', 'labels', 'issuelinks', 'status', 'assignee'],
     maxResults: 30,
     asApp,
   });
@@ -42,6 +42,7 @@ export async function loadChanges(versionId, asApp) {
       summary: issue.fields.summary,
       description: adfToText(issue.fields.description).trim(),
       status: issue.fields.status?.name,
+      assigneeId: issue.fields.assignee?.accountId || null,
       type: labelValue(labels, 'change-') || 'unknown',
       area,
       product: area ? AREA_TO_PRODUCT[area] || null : null,
@@ -82,14 +83,17 @@ async function matchChange(change, tickets, useLlm) {
 
 /** "Done" is not "live": ask the Teamwork Graph whether each change has a linked deployment. */
 async function deploymentStatus(change, cloudId) {
-  try {
-    const res = await twgWorkItemDeployments(workItemAri(cloudId, change.id), cloudId);
-    if (res.errors) return 'unknown';
-    const edges = res?.data?.jiraWorkItemLinkedExternalDeployments?.edges || [];
-    return edges.length > 0 ? `deployed (${edges.length})` : 'not deployed';
-  } catch {
-    return 'unknown';
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    try {
+      const res = await twgWorkItemDeployments(workItemAri(cloudId, change.id), cloudId);
+      if (res.errors) throw new Error(JSON.stringify(res.errors).slice(0, 300));
+      const edges = res?.data?.jiraWorkItemLinkedExternalDeployments?.edges || [];
+      return edges.length > 0 ? `deployed (${edges.length})` : 'not deployed';
+    } catch (error) {
+      console.warn(`Teamwork Graph deployment check for ${change.key}, attempt ${attempt}: ${error.message}`);
+    }
   }
+  return 'unknown';
 }
 
 /**
@@ -108,14 +112,16 @@ export async function analyzeRelease({ versionId, cloudId, useLlm = true, asApp 
   const ticketByKey = Object.fromEntries(tickets.map((t) => [t.issue_key, t]));
   const keyAccounts = new Set(profiles.filter((p) => Number(p.key_account) === 1).map((p) => p.org_name));
 
-  // Signals 2 + deployment status for every change, in parallel (keeps us inside the time limit).
+  // Signal 2 for every change, in parallel (keeps us inside the time limit).
   const perChange = await Promise.all(
-    changes.map(async (change) => ({
-      change,
-      match: await matchChange(change, tickets, useLlm),
-      deployed: cloudId && !asApp ? await deploymentStatus(change, cloudId) : 'unknown',
-    }))
+    changes.map(async (change) => ({ change, match: await matchChange(change, tickets, useLlm) }))
   );
+  // Live status: Teamwork Graph calls one at a time (parallel calls were sometimes refused).
+  // No deployment data but the release is marked released in Jira -> say so.
+  for (const item of perChange) {
+    item.deployed = cloudId && !asApp ? await deploymentStatus(item.change, cloudId) : 'unknown';
+    if (!item.deployed.startsWith('deployed') && version.released) item.deployed = 'released in Jira';
+  }
 
   // Build the per-customer picture.
   const customers = {};
@@ -191,7 +197,7 @@ export async function analyzeRelease({ versionId, cloudId, useLlm = true, asApp 
   await saveReleaseImpact(version.id, result);
 
   const count = (g) => result.filter((c) => c.groups.includes(g)).length;
-  return {
+  const impact = {
     release: { id: version.id, name: version.name, releaseDate: version.releaseDate, released: version.released },
     totals: {
       customers: result.length, waiting: count('waiting'), behaviour: count('behaviour'),
@@ -204,4 +210,6 @@ export async function analyzeRelease({ versionId, cloudId, useLlm = true, asApp 
     ms: Date.now() - started,
     generatedAt: new Date().toISOString(),
   };
+  await saveImpactSnapshot(version.id, impact);
+  return impact;
 }

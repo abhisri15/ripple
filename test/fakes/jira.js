@@ -1,0 +1,27 @@
+// Fake Jira REST client: records every write so tests can assert on it.
+import { payIssues, version } from './data';
+
+export const calls = { comments: [], created: [], links: [], edits: [], deleted: [] };
+export const reset = () => Object.values(calls).forEach((list) => list.splice(0));
+
+export const getVersion = async () => ({ ...version });
+export const searchIssues = async () => payIssues();
+export const searchAllIssues = async () => payIssues();
+// Issues whose status category is "done" (tests mark a regression bug resolved by adding its key).
+export const resolved = new Set();
+export const getIssue = async (key) => ({
+  key, id: '1',
+  fields: { summary: key, issuelinks: [], status: { statusCategory: { key: resolved.has(key) ? 'done' : 'new' } } },
+});
+export const addComment = async (key, body, opts) => { calls.comments.push({ key, body, opts }); return { id: `c${calls.comments.length}` }; };
+export const createIssue = async (fields) => { calls.created.push(fields); return { key: `${fields.project.key}-${100 + calls.created.length}` }; };
+export const editIssue = async (key, body) => { calls.edits.push({ key, body }); return { ok: true }; };
+export const linkIssues = async (a, b) => { calls.links.push(`${a}->${b}`); };
+export const getProject = async (key) => ({
+  projectTypeKey: key === 'SUP' ? 'customer_service' : 'software',
+  issueTypes: [{ id: '1', name: 'Task' }, { id: '2', name: 'Bug' }, { id: '3', name: 'Question' }],
+});
+export const deleteIssue = async (key) => { calls.deleted.push(key); return { ok: true, status: 204 }; };
+export const updateVersion = async (id, body) => { Object.assign(version, body); return version; };
+export const getProjectVersions = async () => [version];
+export const getAllFields = async () => [];

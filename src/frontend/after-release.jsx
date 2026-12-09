@@ -21,7 +21,7 @@ export const AfterRelease = ({ release }) => {
   if (!data) return <Spinner label="Loading after-release status" />;
   if (!data.ok) return <SectionMessage appearance="error"><Text>{data.error}</Text></SectionMessage>;
 
-  const { watch, hits, alerts, now } = data;
+  const { watch, hits, alerts, clusters = [], now } = data;
   const active = watch && now <= watch.endsAt;
 
   return (
@@ -55,6 +55,14 @@ export const AfterRelease = ({ release }) => {
         </SectionMessage>
       ))}
 
+      {clusters.map((c) => (
+        <SectionMessage key={c.id} appearance="warning" title={`Emerging issue: ${c.issueKeys.length} customers report something similar`}>
+          <Text>
+            "{c.label}" ({c.issueKeys.join(', ')}). None of this release's changes explains it, so it may be a new problem. Agents were told on each ticket.
+          </Text>
+        </SectionMessage>
+      ))}
+
       {hits.length > 0 && (
         <DynamicTable
           head={{ cells: [
@@ -68,7 +76,9 @@ export const AfterRelease = ({ release }) => {
                 key: 'v',
                 content: h.related
                   ? <Lozenge appearance="removed">{`Likely ${h.change} (${Math.round(h.confidence * 100)}%)`}</Lozenge>
-                  : <Lozenge appearance="success">Not related</Lozenge>,
+                  : clusters.some((c) => c.issueKeys.includes(h.issueKey))
+                    ? <Lozenge appearance="moved">Emerging issue</Lozenge>
+                    : <Lozenge appearance="success">Not related</Lozenge>,
               },
               { key: 'r', content: <Text>{h.reason}</Text> },
             ],

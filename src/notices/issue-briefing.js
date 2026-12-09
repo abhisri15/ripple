@@ -1,5 +1,5 @@
 import { getVersion } from '../lib/atlassian/jira';
-import { findImpactsMentioning, getNotice, getWatchHit, getAlert } from '../storage/db';
+import { findImpactsMentioning, getNotice, getWatchHit, getAlert, getAlertByKey, findClusterForTicket } from '../storage/db';
 import { briefingId, noticeId } from './writer';
 
 /**
@@ -61,5 +61,14 @@ export async function issueBriefing(issueKey) {
     watch = { ...hit, alertKey: alert && !alert.alertKey.startsWith('pending-') ? alert.alertKey : null };
   }
 
-  return { asTicket, asChange, watch };
+  // Emerging issue: grouped with look-alike tickets from other customers.
+  const cluster = await findClusterForTicket(issueKey);
+  // On a regression bug Ripple raised: who reported it.
+  const alert = await getAlertByKey(issueKey);
+
+  return {
+    asTicket, asChange, watch,
+    cluster: cluster && cluster.issueKeys.length >= 2 ? { label: cluster.label, issueKeys: cluster.issueKeys } : null,
+    alert: alert ? { change: alert.change, orgs: alert.orgs, tickets: alert.tickets } : null,
+  };
 }

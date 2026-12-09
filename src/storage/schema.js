@@ -102,6 +102,12 @@ const MIGRATIONS = [
     orgs TEXT,
     updated_at BIGINT
   )`],
+  // The last full "Analyze impact" result per release, so the page opens instantly without new AI calls.
+  ['v012_impact_snapshot', `CREATE TABLE IF NOT EXISTS impact_snapshot (
+    release_id VARCHAR(64) PRIMARY KEY,
+    body MEDIUMTEXT,
+    computed_at BIGINT
+  )`],
 ];
 
 let runner = migrationRunner;
@@ -112,7 +118,7 @@ for (const [name, statement] of MIGRATIONS) {
 export const TABLES = [
   'ticket_index', 'org_products', 'seed_registry', 'release_impact',
   'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event', 'org_profile',
-  'watch_hit', 'regression_alert',
+  'watch_hit', 'regression_alert', 'impact_snapshot',
 ];
 
 let schemaReady = false;

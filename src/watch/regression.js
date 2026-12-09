@@ -1,8 +1,9 @@
-import { addComment, createIssue, getProject, linkIssues } from '../lib/atlassian/jira';
+import { addComment, createIssue, editIssue, getProject, linkIssues } from '../lib/atlassian/jira';
 import { loadChanges } from '../impact/engine';
 import { shortlist } from '../impact/text-match';
 import { askJson } from '../lib/llm';
 import { textToAdf } from '../lib/text';
+import { clusterUnexplained } from './clusters';
 import {
   activeWatches, claimAlert, getAlert, getReleaseImpact, getTicket, getWatchHit, listOrgProducts, listOrgProfiles,
   listWatchHits, saveAlert, saveWatchHit, setAlertKey, dropAlertClaim,
@@ -56,9 +57,12 @@ async function judgeTicket(ticket, changes) {
 }
 
 const note = (key, text) => addComment(key, textToAdf(text), { internal: true, asApp: true });
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const alertSummary = (change, watch, orgs) =>
+  `Possible regression from ${change.key} after ${watch.releaseName}: ${plural(orgs.length, 'customer')} affected`.slice(0, 250);
 
 /** Open or grow the regression alert for one suspected change. */
-async function raiseAlert(watch, change, hits) {
+async function raiseAlert(watch, change, hits, keyAccount = false) {
   const id = `${watch.releaseId}:${change.key}`.slice(0, 64);
   const tickets = hits.map((h) => h.issueKey);
   const orgs = [...new Set(hits.map((h) => h.org))];
@@ -71,7 +75,7 @@ async function raiseAlert(watch, change, hits) {
     const claim = await claimAlert({ id, releaseId: watch.releaseId, change: change.key, token, tickets, orgs });
     if (claim.alertKey !== token) return null; // lost the race: the other run raises the alert
     try {
-      return await createAlertBug(id, watch, change, hits, orgs, lines);
+      return await createAlertBug(id, watch, change, hits, orgs, lines, keyAccount);
     } catch (error) {
       await dropAlertClaim(id);
       throw error;
@@ -84,25 +88,39 @@ async function raiseAlert(watch, change, hits) {
     await note(existing.alertKey, `Ripple: another report, ${h.issueKey} from ${h.org}: ${h.reason}`);
     await note(h.issueKey, `Ripple: this matches open regression ${existing.alertKey} (likely ${change.key} in ${watch.releaseName}).`);
   }
+  // Keep the bug's title in step with how many customers are now reporting it.
+  if (orgs.length !== existing.orgs.length) {
+    await editIssue(existing.alertKey, { fields: { summary: alertSummary(change, watch, orgs) } }, { asApp: true });
+  }
   await saveAlert({ ...existing, tickets, orgs });
   return existing.alertKey;
 }
 
 /** Create the "Possible regression" bug in the engineering space and link everything to it. */
-async function createAlertBug(id, watch, change, hits, orgs, lines) {
+async function createAlertBug(id, watch, change, hits, orgs, lines, keyAccount) {
   const projectKey = change.key.split('-')[0];
   const project = await getProject(projectKey, { asApp: true });
   const type = project.issueTypes.find((t) => t.name === 'Bug') || project.issueTypes.find((t) => !t.subtask);
   const bug = await createIssue({
     project: { key: projectKey },
     issuetype: { id: type.id },
-    summary: `Possible regression from ${change.key} after ${watch.releaseName}: ${orgs.length} customer${orgs.length === 1 ? '' : 's'} affected`.slice(0, 250),
+    summary: alertSummary(change, watch, orgs),
     description: textToAdf(
-      `Ripple found ${hits.length} new customer tickets since ${watch.releaseName} went live on ${DATE(watch.startsAt)} ` +
-      `that look caused by ${change.key} (${change.summary}).\n\n${lines}\n\nCustomers: ${orgs.join(', ')}`
+      `Ripple found ${plural(hits.length, 'new customer ticket')} since ${watch.releaseName} went live on ${DATE(watch.startsAt)}. ` +
+      `The likely cause is ${change.key} (${change.summary}).\n\n${lines}\n\nCustomers: ${orgs.join(', ')}`
     ),
     labels: ['ripple-regression'],
   }, { asApp: true });
+  // Route it: the person who owns the change, and High priority when a key account is hit.
+  // Best effort, because not every space allows setting these.
+  const routing = {
+    ...(change.assigneeId ? { assignee: { accountId: change.assigneeId } } : {}),
+    ...(keyAccount ? { priority: { name: 'High' } } : {}),
+  };
+  if (Object.keys(routing).length > 0) {
+    const res = await editIssue(bug.key, { fields: routing }, { asApp: true });
+    if (!res.ok) console.warn(`Could not set owner/priority on ${bug.key} (HTTP ${res.status})`);
+  }
   await linkIssues(bug.key, change.key, 'Relates', { asApp: true });
   for (const h of hits) {
     await linkIssues(h.issueKey, bug.key, 'Relates', { asApp: true });
@@ -131,7 +149,12 @@ export async function checkTicketForRegression(issueKey) {
     const { changes } = await loadChanges(watch.releaseId, true);
     const verdict = await judgeTicket(ticket, changes);
     await saveWatchHit({ issueKey, releaseId: watch.releaseId, org: ticket.org_name, ...verdict });
-    if (!verdict.related || verdict.confidence < CONFIDENCE) continue;
+    if (!verdict.related || verdict.confidence < CONFIDENCE) {
+      // Not caused by the release, but maybe the same new problem other customers report.
+      const cluster = await clusterUnexplained(watch, ticket);
+      if (cluster) return { issueKey, ...verdict, cluster: cluster.id };
+      continue;
+    }
 
     const change = changes.find((c) => c.key === verdict.change);
     const hits = (await listWatchHits(watch.releaseId))
@@ -141,7 +164,7 @@ export async function checkTicketForRegression(issueKey) {
     const isPattern = orgs.size >= 2 || hits.some((h) => keyAccounts.has(h.org));
 
     if (isPattern) {
-      const alertKey = await raiseAlert(watch, change, hits);
+      const alertKey = await raiseAlert(watch, change, hits, hits.some((h) => keyAccounts.has(h.org)));
       return { issueKey, ...verdict, alertKey };
     }
     await note(issueKey, `Ripple: this may be caused by ${change.key} (${change.summary}), shipped in ${watch.releaseName} on ${DATE(watch.startsAt)}. ${verdict.reason} Watching for similar reports.`);
