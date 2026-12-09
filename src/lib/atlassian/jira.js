@@ -79,6 +79,27 @@ export async function getProject(key, { asApp = false } = {}) {
   return expectOk(await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`, { asApp }), `Get project ${key}`);
 }
 
+/** Like getProject, but returns null when no project has this key (instead of throwing). */
+export async function findProject(key) {
+  const result = await jiraRequest(route`/rest/api/3/project/${key}?expand=issueTypes`);
+  if (result.status === 404) return null;
+  return expectOk(result, `Get project ${key}`);
+}
+
+/**
+ * Create a Jira project (needs the Administer Jira permission and the manage:jira-configuration scope).
+ * `projectTemplateKey` decides the kind of project, e.g. a company-managed Kanban software project.
+ */
+export async function createProject({ key, name, description, projectTypeKey, projectTemplateKey, leadAccountId }) {
+  return expectOk(
+    await jiraRequest(route`/rest/api/3/project`, {
+      method: 'POST',
+      body: { key, name, description, projectTypeKey, projectTemplateKey, leadAccountId, assigneeType: 'UNASSIGNED' },
+    }),
+    `Create project ${key}`
+  );
+}
+
 export async function getProjectVersions(key) {
   return expectOk(await jiraRequest(route`/rest/api/3/project/${key}/versions`), `Get versions of ${key}`);
 }

@@ -5,6 +5,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { CustomersEditor, ResetDemo } from './lab-tools';
+import { SetupPanel } from './setup-status';
 
 /**
  * Ripple Lab: an admin page for the team (and judges) to
@@ -116,6 +117,9 @@ const App = () => {
         <Text>Team tools: feasibility checks, demo data, and what Ripple has stored. All demo data is fictional.</Text>
       </SectionMessage>
 
+      <Heading as="h3">Demo setup</Heading>
+      <SetupPanel />
+
       <Heading as="h3">1. Feasibility checks</Heading>
       <Inline space="space.200" alignBlock="end">
         <Stack>
@@ -145,7 +149,7 @@ const App = () => {
       })}
 
       <Heading as="h3">2. Demo data</Heading>
-      <Text>Creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links. Safe to run more than once.</Text>
+      <Text>Demo setup above does this automatically on a fresh site. Manually: creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links. Safe to run more than once.</Text>
       <Button appearance="primary" onClick={loadDemoData} isDisabled={busy}>Load demo data</Button>
       {seedLog.length > 0 && <CodeBlock language="text" text={seedLog.join('\n')} />}
       <Text>After releasing v4.2 in Jira: create 4 tickets that arrive after the release: 2 describe a side effect of PAY-3, and 2 report the same unrelated problem (an emerging issue).</Text>

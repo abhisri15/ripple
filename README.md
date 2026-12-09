@@ -42,6 +42,7 @@ Jira events ─────┘   notice writer · watcher         └─> Ripple
 | `src/customers/` | Products and key accounts per customer (signal 3 input) |
 | `src/rovo/` | Rovo / MCP actions |
 | `src/seed/` | Fictional demo data (Acme Payroll), the seeder and Reset demo |
+| `src/setup/` | First-run demo setup: a queued job (Forge async events) that creates PAY/SUP, seeds, analyses and drafts |
 | `src/storage/` | Forge SQL migrations and queries |
 | `src/frontend/` | UI Kit screens |
 | `test/` | Offline end-to-end tests on fake Jira and a fake LLM (`npm test`) |
@@ -59,18 +60,27 @@ git clone https://github.com/abhisri15/ripple.git && cd ripple
 npm install
 forge register Ripple            # gives the app your own app id (don't commit this change)
 forge deploy
-forge install --demo-site        # choose Jira
+forge install --demo-site        # choose Jira; approve the permissions (incl. creating the demo spaces)
 ```
 
-Then, on your demo site:
+**No manual setup needed.** About two minutes after install, Ripple prepares the demo by itself:
+it creates the **PAY** ("Payroll Engine", company-managed Kanban) and **SUP** ("Acme Support",
+Customer Service Management) spaces, loads the fictional demo data, analyses release v4.2 and drafts the
+support briefing and customer notices. Nothing is sent to anyone automatically. Progress shows as a banner on
+the Ripple page and under **Jira settings > Apps > Ripple Lab > Demo setup**. Ripple never changes existing
+projects: if PAY or SUP is already taken by a different project, setup stops and explains why.
 
-1. **Create two spaces with exactly these keys.** `SUP` ("Acme Support"): Customer Service Management template. `PAY` ("Payroll Engine"): Software, Kanban, company-managed.
-2. **Jira settings > Apps > Ripple Lab**: click **Run all checks** (the optional CSM API check may fail), then **Load demo data**.
-3. **PAY > Ripple impact** (sidebar): choose v4.2, **Analyze impact**, then **Draft notices with AI** and send one.
-4. **Ask Rovo > change agent > Ripple** and try the conversation starters.
-5. **Phase 3**: in PAY, open release v4.2 and click **Release**. Then in Ripple Lab click **Simulate post-release tickets** (4 tickets: 2 regressions, 2 look-alikes) and look at **After release**, the new bug in PAY, and **SUP > Ripple impact** (the support home).
-6. **Close the loop**: move the new regression bug to Done. "It's fixed" drafts appear in the notices list.
-7. **Ripple Lab > Reset demo** puts everything back to "before the release" to run it again.
+Then try it:
+
+1. **PAY > Ripple impact** (sidebar): the v4.2 analysis is already there. Read the drafted notices and **Approve & send** one.
+2. **SUP > Ripple impact**: the support home (briefing, customers to expect).
+3. **Ask Rovo > change agent > Ripple** and try the conversation starters.
+4. **Phase 3**: in PAY, open release v4.2 and click **Release**. Then in Ripple Lab click **Simulate post-release tickets** (4 tickets: 2 regressions, 2 look-alikes) and look at **After release**, the new bug in PAY, and the support home.
+5. **Close the loop**: move the new regression bug to Done. "It's fixed" drafts appear in the notices list.
+6. **Ripple Lab > Reset demo** puts everything back to "before the release" to run it again.
+
+If Ripple was installed before auto-setup existed, or setup failed (for example a key clash), open **Ripple Lab > Demo setup**
+and click **Run demo setup** (or create the two spaces yourself and click **Load demo data**).
 
 Expected result on fresh demo data: 4 customers affected (4 waiting, 4 behaviour change, 2 at risk, 2 key accounts). Kestrel Retail's SUP-3 and SUP-8 and Harbor Health's SUP-5 are found by meaning, and Orchid Hotels is not affected.
 

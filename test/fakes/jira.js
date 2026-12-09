@@ -25,3 +25,12 @@ export const deleteIssue = async (key) => { calls.deleted.push(key); return { ok
 export const updateVersion = async (id, body) => { Object.assign(version, body); return version; };
 export const getProjectVersions = async () => [version];
 export const getAllFields = async () => [];
+
+// Projects on the fake site (demo setup). Tests add/remove entries.
+export const projects = {};
+export const findProject = async (key) => (projects[key] ? { key, ...projects[key] } : null);
+export const createProject = async (spec) => {
+  calls.created.push({ project: { key: spec.key }, kind: 'project', ...spec });
+  projects[spec.key] = { name: spec.name, projectTypeKey: spec.projectTypeKey };
+  return { id: '1', key: spec.key };
+};

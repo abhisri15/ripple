@@ -284,6 +284,21 @@ export async function findImpactsForOrg(orgFragment) {
   return rows.map((r) => ({ releaseId: r.release_id, ...JSON.parse(r.signals) }));
 }
 
+// ---------- app_state (small JSON documents, e.g. demo setup progress) ----------
+
+export async function getAppState(stateKey) {
+  const rows = await query(`SELECT body FROM app_state WHERE state_key = ?`, stateKey);
+  return rows[0] ? JSON.parse(rows[0].body) : null;
+}
+
+export async function setAppState(stateKey, body) {
+  await query(
+    `INSERT INTO app_state (state_key, body, updated_at) VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE body = VALUES(body), updated_at = VALUES(updated_at)`,
+    stateKey, JSON.stringify(body), Date.now()
+  );
+}
+
 // ---------- seed_registry ----------
 
 export async function getSeedValue(seedKey) {

@@ -1,0 +1,1 @@
+export const ensureSchema = async () => {};

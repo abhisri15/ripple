@@ -16,11 +16,16 @@ const FAKES = {
   'impact/llm-judge': 'llm.js',
   'indexing/tickets': 'tickets.js',
   'storage/db': 'db.js',
+  'storage/schema': 'schema.js',
+  'seed/seeder': 'seeder.js',
 };
+// Packages swapped for fakes.
+const PACKAGE_FAKES = { '@forge/events': 'events.js' };
 
 const swap = {
   name: 'swap-in-fakes',
   setup(b) {
+    b.onResolve({ filter: /^@forge\/events$/ }, (args) => ({ path: path.join(fakes, PACKAGE_FAKES[args.path]) }));
     b.onResolve({ filter: /^\.\.?\// }, (args) => {
       const target = path.relative(src, path.resolve(args.resolveDir, args.path)).replace(/\\/g, '/').replace(/\.js$/, '');
       return FAKES[target] ? { path: path.join(fakes, FAKES[target]) } : undefined;
