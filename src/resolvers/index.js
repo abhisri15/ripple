@@ -3,6 +3,7 @@ import { runCheck, CHECKS } from '../spikes/checks';
 import { runSeedStep, TICKET_COUNT } from '../seed/seeder';
 import { previewReset, resetDemo } from '../seed/reset';
 import { listCustomers, saveCustomer } from '../customers/profiles';
+import { getSetupState, queueDemoSetup } from '../setup/demo-setup';
 import { getTicket, recentTickets, listOrgProducts, tableCounts } from '../storage/db';
 import { getIssue, getProjectVersions } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
@@ -25,6 +26,17 @@ const safe = (fn) => async (req) => {
   }
 };
 
+/**
+ * Admin-only actions (seed data, reset, demo setup, customer settings, checks) live in Ripple Lab,
+ * a jira:adminPage that only Jira admins can open. Every Ripple screen shares this one resolver,
+ * so we also check WHICH screen is calling: anything else (issue panel, project page) is refused.
+ */
+const LAB_MODULE = 'ripple-lab';
+const adminOnly = (fn) => safe(async (req) => {
+  if (req.context?.moduleKey !== LAB_MODULE) throw new Error('This action is only available in Ripple Lab (Jira admins).');
+  return fn(req);
+});
+
 // ----- Issue panel -----
 
 resolver.define('getPanelInfo', safe(async ({ context }) => {
@@ -41,32 +53,42 @@ resolver.define('getPanelInfo', safe(async ({ context }) => {
 
 // ----- Ripple Lab (admin page) -----
 
-resolver.define('listChecks', safe(async () => ({
+resolver.define('listChecks', adminOnly(async () => ({
   checks: Object.entries(CHECKS).map(([name, c]) => ({ name, question: c.question })),
 })));
 
-resolver.define('runCheck', safe(async ({ payload, context }) => ({
+resolver.define('runCheck', adminOnly(async ({ payload, context }) => ({
   result: await runCheck(payload.name, payload.input || {}, context),
 })));
 
-resolver.define('runSeedStep', safe(async ({ payload }) => ({
+resolver.define('runSeedStep', adminOnly(async ({ payload }) => ({
   result: await runSeedStep(payload.step, payload),
   ticketCount: TICKET_COUNT,
 })));
 
-resolver.define('getDataStatus', safe(async () => ({
+resolver.define('getDataStatus', adminOnly(async () => ({
   counts: await tableCounts(),
   recent: await recentTickets(8),
   orgProducts: await listOrgProducts(),
 })));
 
-resolver.define('listCustomers', safe(async () => listCustomers()));
-resolver.define('saveCustomer', safe(async ({ payload }) => ({ customer: await saveCustomer(payload) })));
+// ----- First-run demo setup -----
 
-resolver.define('previewReset', safe(async () => ({ plan: await previewReset() })));
-resolver.define('resetDemo', safe(async () => ({ result: await resetDemo() })));
+/** Progress of the automatic demo setup (shown in Ripple Lab and as a banner on the Ripple page). */
+resolver.define('getSetupStatus', safe(async () => ({ setup: await getSetupState() })));
 
-resolver.define('reindexTickets', safe(async ({ payload }) => ({
+/** "Run demo setup" in Ripple Lab: for sites that installed Ripple before auto-setup, or to retry. */
+resolver.define('startDemoSetup', adminOnly(async ({ context }) => ({
+  ...(await queueDemoSetup({ leadAccountId: context.accountId, reason: 'manual', force: true })),
+})));
+
+resolver.define('listCustomers', adminOnly(async () => listCustomers()));
+resolver.define('saveCustomer', adminOnly(async ({ payload }) => ({ customer: await saveCustomer(payload) })));
+
+resolver.define('previewReset', adminOnly(async () => ({ plan: await previewReset() })));
+resolver.define('resetDemo', adminOnly(async () => ({ result: await resetDemo() })));
+
+resolver.define('reindexTickets', adminOnly(async ({ payload }) => ({
   result: await reindexSupportTickets(payload?.projectKey || 'SUP'),
 })));
 

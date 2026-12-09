@@ -10,8 +10,14 @@ import { listCustomers, saveCustomer } from '../src/customers/profiles';
 import { onEngineeringIssueUpdated } from '../src/watch/resolution';
 import { pageMode, supportHome } from '../src/notices/support-home';
 import { draftReleaseNotices, getCustomerTickets, getReleaseOverview } from '../src/rovo/actions';
+import { getSetupState, queueDemoSetup, setupWorker } from '../src/setup/demo-setup';
+import { onInstall } from '../src/triggers/lifecycle';
+import { pushed } from './fakes/events';
+import { seeder } from './fakes/seeder';
 import { textToAdf } from '../src/lib/text';
-import { calls, resolved } from './fakes/jira';
+import { calls, resolved, projects, existingDemoIssues } from './fakes/jira';
+import { adoptExistingDemoData } from '../src/setup/adopt';
+import { getSeedValue } from './fakes/db';
 import { llm } from './fakes/llm';
 import { version, RELEASE_ID } from './fakes/data';
 import { addTicket, listAlerts, listNotices, resetDb } from './fakes/db';
@@ -203,6 +209,86 @@ test('text to ADF keeps paragraphs and line breaks', () => {
   const doc = textToAdf('a\nb\n\nc');
   assert.equal(doc.content.length, 2);
   assert.equal(doc.content[0].content[1].type, 'hardBreak');
+});
+
+// ---------- First-run demo setup ----------
+
+test('demo setup: install queues one job; the job creates PAY + SUP, seeds, analyses, drafts', async () => {
+  resetDb();
+  await onInstall({ installerAccountId: 'acc-installer' });
+  assert.equal(pushed.length, 1);
+  assert.equal(pushed[0].queue, 'ripple-demo-setup');
+  assert.equal((await getSetupState()).status, 'queued');
+
+  const sentBefore = calls.comments.length;
+  await setupWorker({ body: pushed[0].body });
+  const state = await getSetupState();
+  assert.equal(state.status, 'done');
+  assert.deepEqual(state.completed, ['projects', 'seed', 'index', 'analyze', 'notices']);
+  const made = calls.created.filter((c) => c.kind === 'project');
+  assert.deepEqual(made.map((p) => [p.key, p.projectTypeKey, p.projectTemplateKey, p.leadAccountId]), [
+    ['PAY', 'software', 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic', 'acc-installer'],
+    ['SUP', 'customer_service', 'com.atlassian.jcs:customer-service-management', 'acc-installer'],
+  ]);
+  const notices = await listNotices(RELEASE_ID);
+  assert.ok(notices.some((n) => n.kind === 'briefing') && notices.filter((n) => n.kind === 'customer').length === 4);
+  assert.ok(notices.every((n) => n.status === 'draft'), 'nothing is sent automatically');
+  assert.equal(calls.comments.length, sentBefore, 'no replies posted to customers');
+});
+
+test('demo setup: never runs again once done (upgrades, repeated clicks)', async () => {
+  const before = { ...seeder.runs };
+  const again = await queueDemoSetup({ leadAccountId: 'x', reason: 'manual', force: true });
+  assert.equal(again.queued, false);
+  await setupWorker({ body: {} });
+  assert.deepEqual(seeder.runs, before);
+});
+
+test('demo setup: refuses a PAY/SUP key that belongs to a different project, without touching it', async () => {
+  resetDb();
+  delete projects.SUP;
+  projects.PAY = { name: 'Payments Team', projectTypeKey: 'software' };
+  const createdBefore = calls.created.length;
+  await queueDemoSetup({ leadAccountId: 'acc-1', reason: 'manual' });
+  const result = await setupWorker({ body: {} });
+  const state = await getSetupState();
+  assert.equal(result, undefined, 'a permanent problem is not retried');
+  assert.equal(state.status, 'failed');
+  assert.match(state.error, /PAY is already used by "Payments Team"/);
+  assert.equal(calls.created.length, createdBefore, 'nothing created or changed');
+});
+
+test('demo setup: reuses existing demo spaces and resumes after a transient failure', async () => {
+  resetDb();
+  projects.PAY = { name: 'Payroll Engine', projectTypeKey: 'software' };
+  projects.SUP = { name: 'Acme Support', projectTypeKey: 'customer_service' };
+  const createdBefore = calls.created.length;
+  seeder.runs = {};
+  seeder.failOnce = 'customers';
+  await queueDemoSetup({ leadAccountId: 'acc-1', reason: 'manual' });
+  const retry = await setupWorker({ body: {} });
+  assert.ok(retry && retry.retryOptions.retryAfter >= 60, 'a transient failure asks Forge to retry');
+  assert.equal((await getSetupState()).status, 'retrying');
+  await setupWorker({ body: {}, retryContext: { retryCount: 1 } });
+  assert.equal((await getSetupState()).status, 'done');
+  assert.equal(calls.created.length, createdBefore, 'existing demo spaces reused, not recreated');
+  assert.equal(seeder.runs.engineering, 2, 'the seed step re-ran from its start (seeder steps are idempotent)');
+  assert.equal(seeder.runs.customers, 1);
+});
+
+test('demo setup: after a reinstall, demo issues already in Jira are re-adopted (no duplicates)', async () => {
+  resetDb();
+  existingDemoIssues.push(
+    { key: 'PAY-1', fields: { summary: 'Overtime multiplier ignored for night shifts', issuelinks: [] } },
+    { key: 'SUP-1', fields: { summary: 'Night shift overtime paid at 1x instead of 1.5x', issuelinks: [{ outwardIssue: { key: 'PAY-1' } }] } },
+  );
+  const log = await adoptExistingDemoData();
+  assert.match(log[0], /Found 2 existing demo items/);
+  assert.equal(await getSeedValue('pay:night-ot'), 'PAY-1');
+  assert.equal(await getSeedValue('sup:t1'), 'SUP-1');
+  assert.equal(await getSeedValue('link:t1:night-ot'), 'yes', 'existing link is not created again');
+  assert.equal(await getSeedValue('version:v4.2'), '10100');
+  existingDemoIssues.splice(0);
 });
 
 // ---------- run ----------

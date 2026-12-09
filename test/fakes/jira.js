@@ -6,7 +6,9 @@ export const reset = () => Object.values(calls).forEach((list) => list.splice(0)
 
 export const getVersion = async () => ({ ...version });
 export const searchIssues = async () => payIssues();
-export const searchAllIssues = async () => payIssues();
+// Demo issues "already in Jira" for the adoption test (empty unless a test fills it).
+export const existingDemoIssues = [];
+export const searchAllIssues = async (jql) => (/ripple-seed/.test(jql) ? existingDemoIssues : payIssues());
 // Issues whose status category is "done" (tests mark a regression bug resolved by adding its key).
 export const resolved = new Set();
 export const getIssue = async (key) => ({
@@ -25,3 +27,12 @@ export const deleteIssue = async (key) => { calls.deleted.push(key); return { ok
 export const updateVersion = async (id, body) => { Object.assign(version, body); return version; };
 export const getProjectVersions = async () => [version];
 export const getAllFields = async () => [];
+
+// Projects on the fake site (demo setup). Tests add/remove entries.
+export const projects = {};
+export const findProject = async (key) => (projects[key] ? { key, ...projects[key] } : null);
+export const createProject = async (spec) => {
+  calls.created.push({ project: { key: spec.key }, kind: 'project', ...spec });
+  projects[spec.key] = { name: spec.name, projectTypeKey: spec.projectTypeKey };
+  return { id: '1', key: spec.key };
+};

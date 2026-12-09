@@ -108,6 +108,12 @@ const MIGRATIONS = [
     body MEDIUMTEXT,
     computed_at BIGINT
   )`],
+  // Small JSON documents the app keeps about itself, e.g. the first-run demo setup progress.
+  ['v013_app_state', `CREATE TABLE IF NOT EXISTS app_state (
+    state_key VARCHAR(64) PRIMARY KEY,
+    body TEXT,
+    updated_at BIGINT
+  )`],
 ];
 
 let runner = migrationRunner;
@@ -118,7 +124,7 @@ for (const [name, statement] of MIGRATIONS) {
 export const TABLES = [
   'ticket_index', 'org_products', 'seed_registry', 'release_impact',
   'notice_draft', 'watch_window', 'ticket_cluster', 'deploy_event', 'org_profile',
-  'watch_hit', 'regression_alert', 'impact_snapshot',
+  'watch_hit', 'regression_alert', 'impact_snapshot', 'app_state',
 ];
 
 let schemaReady = false;

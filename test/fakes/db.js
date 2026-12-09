@@ -6,7 +6,7 @@ const state = {};
 export function resetDb() {
   Object.assign(state, {
     tickets: ticketRows(), products: orgProductRows(), profiles: orgProfileRows(),
-    impact: {}, snapshots: {}, notices: {}, watches: {}, hits: {}, alerts: {}, clusters: {},
+    impact: {}, snapshots: {}, notices: {}, watches: {}, hits: {}, alerts: {}, clusters: {}, appState: {}, seeds: {},
   });
 }
 resetDb();
@@ -71,3 +71,9 @@ export const saveCluster = async (c) => { state.clusters[c.id] = { ...clone(c), 
 export const findClusterForTicket = async (key) => clone(Object.values(state.clusters).find((c) => c.issueKeys.includes(key)) || null);
 export const findImpactsForOrg = async (fragment) => Object.entries(state.impact).flatMap(([releaseId, rows]) =>
   rows.filter((r) => r.org.toLowerCase().includes(fragment.toLowerCase())).map((r) => ({ releaseId, ...clone(r) })));
+
+// app_state + seed_registry (demo setup)
+export const getAppState = async (key) => clone(state.appState[key] || null);
+export const setAppState = async (key, body) => { state.appState[key] = clone(body); };
+export const getSeedValue = async (key) => state.seeds[key] || null;
+export const setSeedValue = async (key, value) => { state.seeds[key] = String(value); };

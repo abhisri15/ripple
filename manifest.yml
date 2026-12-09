@@ -34,11 +34,20 @@ modules:
       function: releaseWatcher
       events:
         - avi:jira:released:version
+    # Install: tables + queue the first-run demo setup. Upgrade: tables only (demo data is never re-created).
+    - key: ripple-installed
+      function: onInstall
+      events:
+        - avi:forge:installed:app
     - key: ripple-lifecycle
       function: lifecycle
       events:
-        - avi:forge:installed:app
         - avi:forge:upgraded:app
+  # First-run demo setup runs as a queued job (Forge async events): up to 15 minutes, with retries.
+  consumer:
+    - key: ripple-demo-setup-consumer
+      queue: ripple-demo-setup
+      function: setupWorker
   scheduledTrigger:
     - key: ripple-hourly
       function: hourlyCheck
@@ -180,6 +189,11 @@ modules:
       handler: index.ticketIndexer
     - key: lifecycle
       handler: index.lifecycle
+    - key: onInstall
+      handler: index.onInstall
+    - key: setupWorker
+      handler: index.setupWorker
+      timeoutSeconds: 900
     - key: getReleaseOverview
       handler: index.getReleaseOverview
     - key: getCustomerTickets
@@ -207,6 +221,8 @@ permissions:
     - read:jira-work
     - write:jira-work
     - manage:jira-project
+    # Create the demo PAY/SUP spaces on a fresh site (Create project needs Administer Jira)
+    - manage:jira-configuration
     - read:jira-user
     # Jira Service Management: requests and customer organizations
     - read:servicedesk-request

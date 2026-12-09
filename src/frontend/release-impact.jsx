@@ -7,6 +7,7 @@ import { invoke } from '@forge/bridge';
 import { NoticesSection } from './notices';
 import { AfterRelease } from './after-release';
 import { SupportHome } from './support-home';
+import { SetupBanner } from './setup-status';
 
 /**
  * Ripple page (in each space's sidebar). In engineering spaces: release impact.
@@ -203,7 +204,12 @@ const App = () => {
     invoke('getPageMode').then((r) => setMode(r.ok ? r.mode : 'engineering'));
   }, []);
   if (!mode) return <Spinner label="Loading Ripple" />;
-  return mode === 'support' ? <SupportHome /> : <EngineeringView />;
+  return (
+    <Stack space="space.200">
+      <SetupBanner />
+      {mode === 'support' ? <SupportHome /> : <EngineeringView />}
+    </Stack>
+  );
 };
 
 ForgeReconciler.render(
