@@ -15,6 +15,8 @@ export const addTicket = (row) => state.tickets.push(row);
 export const query = async () => [];
 
 // tickets + customers
+export const deleteTicket = async (key) => { state.tickets = state.tickets.filter((t) => t.issue_key !== key); };
+export const listTicketKeys = async (projectKey) => state.tickets.filter((t) => t.project_key === projectKey).map((t) => t.issue_key);
 export const getTicket = async (key) => clone(state.tickets.find((t) => t.issue_key === key) || null);
 export const listTicketsForMatching = async () => clone(state.tickets);
 export const listOrgProducts = async () => clone(state.products);

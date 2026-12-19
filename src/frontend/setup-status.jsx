@@ -61,10 +61,12 @@ const STATUS = {
   done: ['success', 'Done'],
 };
 
-export const SetupPanel = () => {
+export const SetupPanel = ({ onStatus }) => {
   const [setup, load] = useSetupStatus(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  // Let Ripple Lab know (it disables "Load demo data" while setup is busy and refreshes when it's done).
+  useEffect(() => { if (setup && onStatus) onStatus(setup.status); }, [setup && setup.status]);
 
   if (!setup) return <Spinner label="Loading setup status" />;
   const [appearance, label] = STATUS[setup.status] || ['default', setup.status];
@@ -88,11 +90,9 @@ export const SetupPanel = () => {
         <Text><Strong>Status:</Strong></Text>
         <Lozenge appearance={appearance}>{label}</Lozenge>
         {setup.step && setup.status !== 'done' && <Text>({STEP_LABEL[setup.step] || setup.step})</Text>}
-        {setup.status !== 'done' && (
-          <LoadingButton isLoading={busy} isDisabled={['queued', 'running'].includes(setup.status)} onClick={run}>
-            {setup.status === 'failed' || setup.status === 'retrying' ? 'Retry demo setup' : 'Run demo setup'}
-          </LoadingButton>
-        )}
+        <LoadingButton isLoading={busy} isDisabled={['queued', 'running', 'done'].includes(setup.status)} onClick={run}>
+          {setup.status === 'failed' || setup.status === 'retrying' ? 'Retry demo setup' : 'Run demo setup'}
+        </LoadingButton>
         <Button appearance="subtle" onClick={load}>Refresh</Button>
       </Inline>
       {setup.error && <SectionMessage appearance="warning"><Text>{setup.error}</Text></SectionMessage>}

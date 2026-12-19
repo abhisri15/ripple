@@ -30,6 +30,7 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+        - avi:jira:deleted:issue
     - key: ripple-release-watcher
       function: releaseWatcher
       events:

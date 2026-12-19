@@ -15,7 +15,13 @@ export const getIssue = async (key) => ({
   key, id: '1',
   fields: { summary: key, issuelinks: [], status: { statusCategory: { key: resolved.has(key) ? 'done' : 'new' } } },
 });
-export const addComment = async (key, body, opts) => { calls.comments.push({ key, body, opts }); return { id: `c${calls.comments.length}` }; };
+// Tickets that fail when commented on: { 'SUP-17': 404 } (deleted) or { 'SUP-9': 500 } (Jira hiccup).
+export const commentFailures = {};
+export const addComment = async (key, body, opts) => {
+  if (commentFailures[key]) throw new Error(`Comment on ${key} failed (HTTP ${commentFailures[key]}): {}`);
+  calls.comments.push({ key, body, opts });
+  return { id: `c${calls.comments.length}` };
+};
 export const createIssue = async (fields) => { calls.created.push(fields); return { key: `${fields.project.key}-${100 + calls.created.length}` }; };
 export const editIssue = async (key, body) => { calls.edits.push({ key, body }); return { ok: true }; };
 export const linkIssues = async (a, b) => { calls.links.push(`${a}->${b}`); };
