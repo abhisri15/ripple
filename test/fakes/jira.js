@@ -31,7 +31,13 @@ export const getAllFields = async () => [];
 // Projects on the fake site (demo setup). Tests add/remove entries.
 export const projects = {};
 export const findProject = async (key) => (projects[key] ? { key, ...projects[key] } : null);
+// Jira refusals for project creation: [{ when: (spec) => bool, message }]. Tests add/remove entries.
+export const refusals = [];
+export const projectAttempts = [];
 export const createProject = async (spec) => {
+  projectAttempts.push(`${spec.key}:${spec.projectTypeKey}`);
+  const refusal = refusals.find((r) => r.when(spec));
+  if (refusal) throw new Error(`Create project ${spec.key} failed (HTTP 400): ${refusal.message}`);
   calls.created.push({ project: { key: spec.key }, kind: 'project', ...spec });
   projects[spec.key] = { name: spec.name, projectTypeKey: spec.projectTypeKey };
   return { id: '1', key: spec.key };

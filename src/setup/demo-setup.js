@@ -17,7 +17,8 @@ import { adoptExistingDemoData } from './adopt';
  * have to create Jira spaces or click "Load demo data". The install trigger queues this job, and
  * the job prepares everything so Ripple's pages are full when someone opens them:
  *
- *   projects  -> create PAY (company-managed Kanban software) and SUP (Customer Service Management)
+ *   projects  -> create PAY (company-managed Kanban software) and SUP (Customer Service Management,
+ *                or Jira Service Management on a site without CSM)
  *   seed      -> Ripple's fictional demo data (release v4.2, PAY issues, 5 customers, 8 tickets, links);
  *                demo issues already in Jira (e.g. after a reinstall) are re-adopted, never duplicated
  *   index     -> index the seeded customer tickets
@@ -56,6 +57,9 @@ const PROJECTS = [
     description: 'Ripple demo: fictional customer support space (Customer Service Management).',
     projectTypeKey: 'customer_service',
     projectTemplateKey: 'com.atlassian.jcs:customer-service-management',
+    // A site without Customer Service Management can't create that type. Ripple works with a classic
+    // Jira Service Management space too, so setup falls back to JSM's customer service template.
+    fallback: { projectTypeKey: 'service_desk', projectTemplateKey: 'com.atlassian.servicedesk:simplified-external-service-desk' },
   },
 ];
 
@@ -103,8 +107,48 @@ export async function queueDemoSetup({ leadAccountId, reason, force = false }) {
 
 // ---------- the steps ----------
 
-/** Is an existing project the one Ripple's demo would have created? (same name and type) */
-const isOurs = (existing, spec) => existing.projectTypeKey === spec.projectTypeKey && existing.name === spec.name;
+/** The project types Ripple accepts for a demo space (its own type, plus the fallback type if any). */
+const allowedTypes = (spec) => [spec.projectTypeKey, spec.fallback?.projectTypeKey].filter(Boolean);
+
+/** Is an existing project the one Ripple's demo would have created? (same name, an accepted type) */
+const isOurs = (existing, spec) => existing.name === spec.name && allowedTypes(spec).includes(existing.projectTypeKey);
+
+/** Jira's 400 says the key or name is taken (another template won't help with that). */
+const isClash = (message) => /projectKey|project key|projectName|name already/i.test(message);
+
+/** Turn Jira's refusal into a message a person can act on. */
+function explainCreateError(spec, message) {
+  if (/projectKey|project key/i.test(message)) {
+    return `Jira won't create ${spec.key}: the key is taken (${message}). A deleted project keeps its key while it ` +
+      'sits in Jira\'s trash: delete it permanently (Jira settings > Spaces > Trash), then click "Run demo setup" in Ripple Lab.';
+  }
+  if (isClash(message)) {
+    return `Jira won't create ${spec.key}: a project named "${spec.name}" already exists under another key (${message}). ` +
+      'Rename or permanently delete it, then click "Run demo setup" in Ripple Lab.';
+  }
+  return `Could not create ${spec.key}: ${message}. Ripple needs Jira Software plus Customer Service Management ` +
+    'or Jira Service Management on the site (a Forge demo site has all of them).';
+}
+
+/**
+ * Create one demo space. Tries the main template, then the fallback template (SUP only) if Jira
+ * refuses the first one for a reason other than a key/name clash. Returns the spec that worked.
+ */
+async function createDemoProject(spec, leadAccountId) {
+  const attempts = [spec, ...(spec.fallback ? [{ ...spec, ...spec.fallback }] : [])];
+  let refusal = '';
+  for (const attempt of attempts) {
+    try {
+      await createProject({ ...attempt, leadAccountId });
+      return attempt;
+    } catch (error) {
+      if (!/HTTP 400/.test(error.message)) throw error; // 401/403 right after install, 429, 5xx: worth a retry
+      refusal = error.message;
+      if (isClash(refusal)) break;
+    }
+  }
+  throw new SetupError(explainCreateError(spec, refusal));
+}
 
 /**
  * Make sure PAY and SUP exist.
@@ -119,7 +163,7 @@ async function ensureProjects(leadAccountId) {
     if (existing && !isOurs(existing, spec)) {
       throw new SetupError(
         `Project key ${spec.key} is already used by "${existing.name}" (${existing.projectTypeKey}). ` +
-        `Ripple's demo needs ${spec.key} to be "${spec.name}" (${spec.projectTypeKey}), and it never changes ` +
+        `Ripple's demo needs ${spec.key} to be "${spec.name}" (${allowedTypes(spec).join(' or ')}), and it never changes ` +
         'existing projects. Use a fresh site, or free the key and click "Run demo setup" in Ripple Lab.'
       );
     }
@@ -132,17 +176,9 @@ async function ensureProjects(leadAccountId) {
     if (!leadAccountId) {
       throw new SetupError('No project lead known. Click "Run demo setup" in Ripple Lab (you become the lead).');
     }
-    try {
-      await createProject({ ...spec, leadAccountId });
-    } catch (error) {
-      // A 400 here usually means this site has no Customer Service Management / Jira Software.
-      if (/HTTP 400/.test(error.message)) {
-        throw new SetupError(`Could not create ${spec.key} (${spec.projectTypeKey}): ${error.message}. ` +
-          'Ripple needs Jira Software and Customer Service Management on the site (a Forge demo site has both).');
-      }
-      throw error; // 401/403 right after install, 429, 5xx: worth a retry
-    }
-    log.push(`Created ${spec.key} "${spec.name}"`);
+    const used = await createDemoProject(spec, leadAccountId);
+    log.push(`Created ${spec.key} "${spec.name}"` +
+      (used.projectTypeKey !== spec.projectTypeKey ? ' as a Jira Service Management space (no Customer Service Management on this site)' : ''));
   }
   return log;
 }
