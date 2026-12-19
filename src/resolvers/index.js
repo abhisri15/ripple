@@ -61,10 +61,16 @@ resolver.define('runCheck', adminOnly(async ({ payload, context }) => ({
   result: await runCheck(payload.name, payload.input || {}, context),
 })));
 
-resolver.define('runSeedStep', adminOnly(async ({ payload }) => ({
-  result: await runSeedStep(payload.step, payload),
-  ticketCount: TICKET_COUNT,
-})));
+// While the automatic demo setup is busy it is seeding too; two seeders at once could create duplicates.
+const SETUP_BUSY = ['queued', 'running', 'retrying'];
+
+resolver.define('runSeedStep', adminOnly(async ({ payload }) => {
+  const { status } = await getSetupState();
+  if (SETUP_BUSY.includes(status)) {
+    throw new Error(`Demo setup is ${status} and loads the demo data itself. Wait until it says Done (click Refresh), then try again.`);
+  }
+  return { result: await runSeedStep(payload.step, payload), ticketCount: TICKET_COUNT };
+}));
 
 resolver.define('getDataStatus', adminOnly(async () => ({
   counts: await tableCounts(),
