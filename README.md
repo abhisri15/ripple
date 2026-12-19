@@ -47,6 +47,16 @@ Jira events ─────┘   notice writer · watcher         └─> Ripple
 | `src/frontend/` | UI Kit screens |
 | `test/` | Offline end-to-end tests on fake Jira and a fake LLM (`npm test`) |
 
+## Judges: install and test (about 5 minutes, no commands)
+
+1. Open the installation link from our Devpost submission, choose your Jira site and click **Install**
+   (you must be a site admin; the site needs Jira, Customer Service Management or Jira Service Management, and Rovo).
+2. Wait about 2 minutes. Ripple creates the **PAY** and **SUP** demo spaces and fills them with fictional data by itself.
+   Do not create spaces or click anything in the meantime. Progress: **Jira settings > Apps > Ripple Lab > Demo setup**.
+3. When Demo setup says **Done**, follow "Then try it" below.
+
+If PAY or SUP already exists on your site as a different project, setup stops and says so instead of touching it.
+
 ## Run it yourself (about 45 minutes)
 
 You need: an Atlassian account and [API token](https://id.atlassian.com/manage-profile/security/api-tokens), Node.js 24, and the Forge CLI.
@@ -65,10 +75,11 @@ forge install --demo-site        # choose Jira; approve the permissions (incl. c
 
 **No manual setup needed.** About two minutes after install, Ripple prepares the demo by itself:
 it creates the **PAY** ("Payroll Engine", company-managed Kanban) and **SUP** ("Acme Support",
-Customer Service Management) spaces, loads the fictional demo data, analyses release v4.2 and drafts the
+Customer Service Management, or Jira Service Management on a site without it) spaces, loads the fictional demo data, analyses release v4.2 and drafts the
 support briefing and customer notices. Nothing is sent to anyone automatically. Progress shows as a banner on
 the Ripple page and under **Jira settings > Apps > Ripple Lab > Demo setup**. Ripple never changes existing
 projects: if PAY or SUP is already taken by a different project, setup stops and explains why.
+A project you deleted keeps its key while it sits in Jira's trash, so delete it permanently first.
 
 Then try it:
 

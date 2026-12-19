@@ -15,7 +15,7 @@ import { onInstall } from '../src/triggers/lifecycle';
 import { pushed } from './fakes/events';
 import { seeder } from './fakes/seeder';
 import { textToAdf } from '../src/lib/text';
-import { calls, resolved, projects, existingDemoIssues } from './fakes/jira';
+import { calls, resolved, projects, existingDemoIssues, refusals, projectAttempts } from './fakes/jira';
 import { adoptExistingDemoData } from '../src/setup/adopt';
 import { getSeedValue } from './fakes/db';
 import { llm } from './fakes/llm';
@@ -289,6 +289,34 @@ test('demo setup: after a reinstall, demo issues already in Jira are re-adopted 
   assert.equal(await getSeedValue('link:t1:night-ot'), 'yes', 'existing link is not created again');
   assert.equal(await getSeedValue('version:v4.2'), '10100');
   existingDemoIssues.splice(0);
+});
+
+test('demo setup: a site without Customer Service Management gets SUP as a Jira Service Management space', async () => {
+  resetDb();
+  delete projects.PAY; delete projects.SUP;
+  refusals.push({ when: (spec) => spec.projectTypeKey === 'customer_service', message: '{"errors":{"projectTypeKey":"You do not have a license for this project type."}}' });
+  await queueDemoSetup({ leadAccountId: 'acc-1', reason: 'manual' });
+  await setupWorker({ body: {} });
+  const state = await getSetupState();
+  refusals.splice(0);
+  assert.equal(state.status, 'done');
+  assert.equal(projects.SUP.projectTypeKey, 'service_desk');
+  assert.ok(state.log.some((l) => /SUP "Acme Support" as a Jira Service Management space/.test(l)));
+});
+
+test('demo setup: a key still held by a deleted project (Jira trash) stops with a clear hint, no fallback', async () => {
+  resetDb();
+  delete projects.PAY; delete projects.SUP;
+  refusals.push({ when: (spec) => spec.key === 'SUP', message: '{"errors":{"projectKey":"Project \'Acme Support\' uses this project key."}}' });
+  projectAttempts.splice(0);
+  await queueDemoSetup({ leadAccountId: 'acc-1', reason: 'manual' });
+  const result = await setupWorker({ body: {} });
+  const state = await getSetupState();
+  refusals.splice(0);
+  assert.equal(result, undefined, 'not retried');
+  assert.equal(state.status, 'failed');
+  assert.match(state.error, /key is taken.*trash/);
+  assert.deepEqual(projectAttempts, ['PAY:software', 'SUP:customer_service'], 'a key clash is not retried with another template');
 });
 
 // ---------- run ----------
