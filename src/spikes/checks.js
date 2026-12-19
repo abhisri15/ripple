@@ -2,7 +2,7 @@ import { tableCounts } from '../storage/db';
 import { llmHello } from './llm-check';
 import { getReleaseOverview } from '../rovo/actions';
 import { getIssue } from '../lib/atlassian/jira';
-import { discoverCustomerFields, tryCsmApi } from '../lib/atlassian/csm';
+import { discoverCustomerFields } from '../lib/atlassian/csm';
 import {
   twgEcho, twgAssignedWorkItems, twgWorkItemDeployments, workItemAri,
 } from '../lib/atlassian/twg';
@@ -44,10 +44,6 @@ export const CHECKS = {
   rovoAction: {
     question: 'Does the Ripple agent\'s "Get release overview" action return the right customers for v4.2? (runs the full impact engine, no Rovo needed)',
     run: async () => getReleaseOverview({ release: 'v4.2' }),
-  },
-  csmApi: {
-    question: 'Can Ripple call the Customer Service Management API directly? (optional: a "fail" is fine, customerFields covers signal 3)',
-    run: async (input, context) => tryCsmApi(context.cloudId),
   },
 };
 

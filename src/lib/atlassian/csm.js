@@ -1,4 +1,3 @@
-import { jiraRequest, route } from './http';
 import { getIssue, getAllFields } from './jira';
 
 const CUSTOMER_FIELD_PATTERN = /organi[sz]ation|entitlement|customer|product/i;
@@ -24,14 +23,4 @@ export async function discoverCustomerFields(issueKey) {
     }));
 
   return { issueKey, matchingFields: matches };
-}
-
-/**
- * Try the Customer Service Management REST API through the site gateway.
- * If this works, Ripple can read products/entitlements directly; if not, we use
- * the work-item fields above or Ripple's own settings (the planned fallback).
- */
-export async function tryCsmApi(cloudId) {
-  const result = await jiraRequest(route`/gateway/api/jsm/csm/cloudid/${cloudId}/api/v1/product`);
-  return { status: result.status, ok: result.ok, sample: JSON.stringify(result.data).slice(0, 1500) };
 }
