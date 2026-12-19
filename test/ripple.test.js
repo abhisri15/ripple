@@ -15,7 +15,11 @@ import { onInstall } from '../src/triggers/lifecycle';
 import { pushed } from './fakes/events';
 import { seeder } from './fakes/seeder';
 import { textToAdf } from '../src/lib/text';
-import { calls, resolved, projects, existingDemoIssues, refusals, projectAttempts } from './fakes/jira';
+import { calls, resolved, projects, existingDemoIssues, refusals, projectAttempts, commentFailures } from './fakes/jira';
+import { ticketIndexer } from '../src/triggers/ticket-indexer';
+import { isDemoDataLoaded } from '../src/setup/adopt';
+import { ENGINEERING, TICKETS } from '../src/seed/demo-data';
+import { saveNotice, getNotice, getTicket, setSeedValue } from './fakes/db';
 import { adoptExistingDemoData } from '../src/setup/adopt';
 import { getSeedValue } from './fakes/db';
 import { llm } from './fakes/llm';
@@ -317,6 +321,44 @@ test('demo setup: a key still held by a deleted project (Jira trash) stops with 
   assert.equal(state.status, 'failed');
   assert.match(state.error, /key is taken.*trash/);
   assert.deepEqual(projectAttempts, ['PAY:software', 'SUP:customer_service'], 'a key clash is not retried with another template');
+});
+
+test('approve and send: a deleted ticket is skipped, and a half-finished send never posts twice', async () => {
+  await saveNotice({ id: 'n-dup', releaseId: RELEASE_ID, org: 'Brightline Logistics', kind: 'customer', status: 'draft',
+    content: { subject: 'v4.2', text: 'Hello', tickets: ['SUP-1', 'SUP-17', 'SUP-9', 'SUP-4'] } });
+  commentFailures['SUP-17'] = 404; // deleted after the analysis
+  commentFailures['SUP-4'] = 500;  // a Jira hiccup
+  const before = calls.comments.length;
+  await assert.rejects(() => sendNotice('n-dup'), /HTTP 500/);
+  let notice = await getNotice('n-dup');
+  assert.equal(notice.status, 'draft');
+  assert.deepEqual(notice.sentTo, ['SUP-1', 'SUP-9'], 'progress is kept');
+  delete commentFailures['SUP-4'];
+  notice = await sendNotice('n-dup');
+  delete commentFailures['SUP-17'];
+  assert.equal(notice.status, 'sent');
+  assert.deepEqual(notice.sentTo, ['SUP-1', 'SUP-9', 'SUP-4']);
+  assert.deepEqual(notice.skipped, ['SUP-17']);
+  assert.deepEqual(calls.comments.slice(before).map((c) => c.key), ['SUP-1', 'SUP-9', 'SUP-4'], 'exactly one reply per ticket');
+});
+
+test('a ticket deleted in Jira leaves Ripple\'s index', async () => {
+  addTicket({ issue_key: 'SUP-99', project_key: 'SUP', org_name: 'Brightline Logistics', summary: 'x', body: 'y', labels: '', created_at: 1 });
+  await ticketIndexer({ eventType: 'avi:jira:deleted:issue', issue: { key: 'SUP-99' } });
+  assert.equal(await getTicket('SUP-99'), null);
+});
+
+test('Ripple Lab knows when the demo data is loaded (Load demo data switches off)', async () => {
+  resetDb();
+  projects.PAY = { name: 'Payroll Engine', projectTypeKey: 'software' };
+  projects.SUP = { name: 'Acme Support', projectTypeKey: 'customer_service' };
+  assert.equal(await isDemoDataLoaded(), false);
+  await setSeedValue('version:v4.2', '10100');
+  for (const item of ENGINEERING) await setSeedValue(`pay:${item.id}`, 'PAY-x');
+  for (const t of TICKETS) await setSeedValue(`sup:${t.id}`, 'SUP-x');
+  assert.equal(await isDemoDataLoaded(), true);
+  delete projects.SUP;
+  assert.equal(await isDemoDataLoaded(), false, 'a deleted demo space means the data is gone');
 });
 
 // ---------- run ----------

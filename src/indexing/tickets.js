@@ -1,6 +1,6 @@
 import { getIssue, getAllFields, searchAllIssues } from '../lib/atlassian/jira';
 import { adfToText } from '../lib/text';
-import { upsertTicket } from '../storage/db';
+import { deleteTicket, listTicketKeys, upsertTicket } from '../storage/db';
 
 /**
  * Turning Jira support tickets into rows in Ripple's ticket_index.
@@ -58,10 +58,19 @@ export async function indexIssueByKey(issueKey) {
 export async function reindexSupportTickets(projectKey = 'SUP') {
   const fieldId = await findOrgFieldId();
   const fields = ['summary', 'description', 'labels', 'project', 'created', ...(fieldId ? [fieldId] : [])];
-  const issues = await searchAllIssues(`project = "${projectKey}" ORDER BY created DESC`, { fields, limit: 2000 });
+  const limit = 2000;
+  const issues = await searchAllIssues(`project = "${projectKey}" ORDER BY created DESC`, { fields, limit });
   let indexed = 0;
   for (const issue of issues) {
     if (await indexIssue(issue, fieldId)) indexed += 1;
   }
-  return { projectKey, found: issues.length, indexed };
+  // Drop tickets deleted from Jira since they were indexed (only when we saw the whole space).
+  let removed = 0;
+  if (issues.length < limit) {
+    const live = new Set(issues.map((i) => i.key));
+    for (const key of await listTicketKeys(projectKey)) {
+      if (!live.has(key)) { await deleteTicket(key); removed += 1; }
+    }
+  }
+  return { projectKey, found: issues.length, indexed, removed };
 }

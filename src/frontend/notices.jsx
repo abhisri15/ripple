@@ -100,6 +100,9 @@ const NoticeCard = ({ notice, onChange }) => {
             {notice.text.split(/\n\s*\n/).map((p, i) => <Text key={i}>{p}</Text>)}
             <SectionMessage appearance="success">
               <Text>Sent to {notice.sentTo.join(', ')} on {new Date(notice.sentAt).toLocaleString()}.</Text>
+              {notice.skipped && notice.skipped.length > 0 && (
+                <Text>Skipped {notice.skipped.join(', ')}: no longer in Jira (deleted or moved).</Text>
+              )}
             </SectionMessage>
           </Stack>
         ) : (
@@ -109,6 +112,9 @@ const NoticeCard = ({ notice, onChange }) => {
             <Label labelFor={`t-${notice.id}`}>Message</Label>
             <TextArea id={`t-${notice.id}`} value={text} minimumRows={8} onChange={(e) => setText(e.target.value)} />
             <Text><Em>Will be posted as a public reply on {target}.</Em></Text>
+            {notice.sentTo && notice.sentTo.length > 0 && (
+              <Text><Em>Already posted on {notice.sentTo.join(', ')} by an earlier attempt; sending again only posts on the rest.</Em></Text>
+            )}
             {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
             {confirming ? (
               <SectionMessage appearance="warning" title="Send this to the customer?">

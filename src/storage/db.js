@@ -25,6 +25,17 @@ export async function upsertTicket(t) {
 export const recentTickets = (limit = 10) =>
   query(`SELECT issue_key, org_name, summary FROM ticket_index ORDER BY indexed_at DESC LIMIT ${Number(limit)}`);
 
+/** Forget a ticket that no longer exists in Jira, so Ripple never matches or replies to it again. */
+export async function deleteTicket(issueKey) {
+  await query(`DELETE FROM ticket_index WHERE issue_key = ?`, issueKey);
+}
+
+/** Keys of every indexed ticket in one support space (to find tickets deleted from Jira). */
+export async function listTicketKeys(projectKey) {
+  const rows = await query(`SELECT issue_key FROM ticket_index WHERE project_key = ?`, projectKey);
+  return rows.map((r) => r.issue_key);
+}
+
 export async function getTicket(issueKey) {
   const rows = await query(`SELECT * FROM ticket_index WHERE issue_key = ?`, issueKey);
   return rows[0] || null;

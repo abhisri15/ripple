@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, {
   Heading, Text, Strong, Button, Stack, Inline, Lozenge, SectionMessage,
-  CodeBlock, Textfield, Label, Spinner, List, ListItem,
+  CodeBlock, Textfield, Label, Spinner, List, ListItem, Em,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { CustomersEditor, ResetDemo } from './lab-tools';
@@ -17,6 +17,7 @@ import { SetupPanel } from './setup-status';
  */
 
 const SEED_STEPS = ['engineering', 'customers', 'tickets', 'links'];
+const SETUP_BUSY = ['queued', 'running', 'retrying'];
 const pretty = (value) => JSON.stringify(value, null, 2).slice(0, 6000);
 
 const App = () => {
@@ -27,6 +28,7 @@ const App = () => {
   const [payKey, setPayKey] = useState('PAY-1');
   const [seedLog, setSeedLog] = useState([]);
   const [status, setStatus] = useState(null);
+  const [setupStatus, setSetupStatus] = useState(null);
 
   const refreshStatus = () => invoke('getDataStatus').then(setStatus);
 
@@ -55,6 +57,10 @@ const App = () => {
   };
 
   // ----- 2. Demo data -----
+  // Loading a second copy would duplicate every demo ticket, so the button is off once data is in Jira.
+  const demoLoaded = Boolean(status && status.ok && status.demoLoaded);
+  const setupBusy = SETUP_BUSY.includes(setupStatus);
+
   const loadDemoData = async () => {
     setBusy(true);
     const log = [];
@@ -118,7 +124,7 @@ const App = () => {
       </SectionMessage>
 
       <Heading as="h3">Demo setup</Heading>
-      <SetupPanel />
+      <SetupPanel onStatus={(s) => { setSetupStatus(s); if (s === 'done') refreshStatus(); }} />
 
       <Heading as="h3">1. Feasibility checks</Heading>
       <Inline space="space.200" alignBlock="end">
@@ -149,8 +155,10 @@ const App = () => {
       })}
 
       <Heading as="h3">2. Demo data</Heading>
-      <Text>Demo setup above does this automatically on a fresh site. Manually: creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links. Safe to run more than once.</Text>
-      <Button appearance="primary" onClick={loadDemoData} isDisabled={busy}>Load demo data</Button>
+      <Text>Demo setup above does this automatically on a fresh site; use this only on a site where it didn't. It creates release v4.2 and 5 engineering issues in PAY, 5 customer organizations, 8 tickets in SUP, and their links.</Text>
+      <Button appearance="primary" onClick={loadDemoData} isDisabled={busy || demoLoaded || setupBusy}>Load demo data</Button>
+      {demoLoaded && <Text><Em>The demo data is already loaded on this site, so this is switched off (it never needs loading twice).</Em></Text>}
+      {!demoLoaded && setupBusy && <Text><Em>Demo setup is loading the demo data right now.</Em></Text>}
       {seedLog.length > 0 && <CodeBlock language="text" text={seedLog.join('\n')} />}
       <Text>After releasing v4.2 in Jira: create 4 tickets that arrive after the release: 2 describe a side effect of PAY-3, and 2 report the same unrelated problem (an emerging issue).</Text>
       <Button onClick={simulateAftershock} isDisabled={busy}>Simulate post-release tickets</Button>

@@ -56,20 +56,29 @@ export async function sendNotice(id, { accountId } = {}) {
   if (notice.status === 'sent') return notice; // never send twice
 
   const message = `${notice.subject}\n\n${notice.text}`;
-  const sentTo = [];
-  if (notice.tickets.length > 0) {
-    for (const key of notice.tickets) {
+  const { id: _id, releaseId, org, kind, status, createdAt, ...content } = notice;
+  // Tickets already replied to by an earlier attempt that stopped half-way: never post on them twice.
+  const sentTo = [...(notice.sentTo || [])];
+  const skipped = [];
+  for (const key of notice.tickets) {
+    if (sentTo.includes(key)) continue;
+    try {
       await addComment(key, textToAdf(message), { internal: false });
       sentTo.push(key);
+    } catch (error) {
+      // 404: the ticket was deleted (or moved) after the analysis. Skip it and reply on the others.
+      if (/HTTP 404/.test(error.message)) { skipped.push(key); continue; }
+      // Anything else: remember what was already posted, so "Approve & send" again only does the rest.
+      await saveNotice({ id, releaseId, org, kind, status: 'draft', content: { ...content, sentTo } });
+      throw error;
     }
-  } else {
-    sentTo.push(await openTicketForOrg(notice.org, notice.subject, notice.text));
   }
+  // No ticket left to reply on (none, or all deleted): open a new ticket for the customer instead.
+  if (sentTo.length === 0) sentTo.push(await openTicketForOrg(notice.org, notice.subject, notice.text));
 
-  const { id: _id, releaseId, org, kind, status, createdAt, ...content } = notice;
   await saveNotice({
     id, releaseId, org, kind, status: 'sent',
-    content: { ...content, sentTo, sentAt: new Date().toISOString(), sentBy: accountId || null },
+    content: { ...content, sentTo, skipped, sentAt: new Date().toISOString(), sentBy: accountId || null },
   });
   return getNotice(id);
 }

@@ -4,6 +4,7 @@ import { runSeedStep, TICKET_COUNT } from '../seed/seeder';
 import { previewReset, resetDemo } from '../seed/reset';
 import { listCustomers, saveCustomer } from '../customers/profiles';
 import { getSetupState, queueDemoSetup } from '../setup/demo-setup';
+import { adoptExistingDemoData, isDemoDataLoaded } from '../setup/adopt';
 import { getTicket, recentTickets, listOrgProducts, tableCounts } from '../storage/db';
 import { getIssue, getProjectVersions } from '../lib/atlassian/jira';
 import { analyzeRelease } from '../impact/engine';
@@ -69,10 +70,14 @@ resolver.define('runSeedStep', adminOnly(async ({ payload }) => {
   if (SETUP_BUSY.includes(status)) {
     throw new Error(`Demo setup is ${status} and loads the demo data itself. Wait until it says Done (click Refresh), then try again.`);
   }
-  return { result: await runSeedStep(payload.step, payload), ticketCount: TICKET_COUNT };
+  // First step of "Load demo data": re-adopt demo issues already in Jira, so nothing is created twice.
+  const adopted = payload.step === 'engineering' && !payload.from ? await adoptExistingDemoData() : [];
+  const result = await runSeedStep(payload.step, payload);
+  return { result: { ...result, log: [...adopted, ...result.log] }, ticketCount: TICKET_COUNT };
 }));
 
 resolver.define('getDataStatus', adminOnly(async () => ({
+  demoLoaded: await isDemoDataLoaded(),
   counts: await tableCounts(),
   recent: await recentTickets(8),
   orgProducts: await listOrgProducts(),
