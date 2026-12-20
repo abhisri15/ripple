@@ -14,6 +14,7 @@ import { sendNotice, updateNoticeText } from '../notices/sender';
 import { issueBriefing } from '../notices/issue-briefing';
 import { listNotices, getWatch, listWatchHits, listAlerts, getImpactSnapshot, listClusters } from '../storage/db';
 import { pageMode, supportHome } from '../notices/support-home';
+import { withBugStatus } from '../watch/alert-status';
 
 const resolver = new Resolver();
 
@@ -162,7 +163,8 @@ resolver.define('getWatchStatus', safe(async ({ payload }) => {
   ]);
   return {
     watch, hits, now: Date.now(),
-    alerts: alerts.filter((a) => !a.alertKey.startsWith('pending-')),
+    // Fixed or still open: read from the bug itself, so it is right the moment engineering closes it.
+    alerts: await withBugStatus(alerts.filter((a) => !a.alertKey.startsWith('pending-'))),
     clusters: clusters.filter((c) => c.issueKeys.length >= 2),
   };
 }));

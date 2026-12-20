@@ -17,6 +17,7 @@ import { seeder } from './fakes/seeder';
 import { textToAdf } from '../src/lib/text';
 import { calls, resolved, projects, existingDemoIssues, refusals, projectAttempts, commentFailures } from './fakes/jira';
 import { ticketIndexer } from '../src/triggers/ticket-indexer';
+import { withBugStatus } from '../src/watch/alert-status';
 import { isDemoDataLoaded } from '../src/setup/adopt';
 import { ENGINEERING, TICKETS } from '../src/seed/demo-data';
 import { saveNotice, getNotice, getTicket, setSeedValue } from './fakes/db';
@@ -217,7 +218,7 @@ test('text to ADF keeps paragraphs and line breaks', () => {
 
 // ---------- First-run demo setup ----------
 
-test('demo setup: install queues one job; the job creates PAY + SUP, seeds, analyses, drafts', async () => {
+test('demo setup: install queues one job; the job creates PAY + SUP, seeds and indexes (analysis and drafts wait for a click)', async () => {
   resetDb();
   await onInstall({ installerAccountId: 'acc-installer' });
   assert.equal(pushed.length, 1);
@@ -228,15 +229,13 @@ test('demo setup: install queues one job; the job creates PAY + SUP, seeds, anal
   await setupWorker({ body: pushed[0].body });
   const state = await getSetupState();
   assert.equal(state.status, 'done');
-  assert.deepEqual(state.completed, ['projects', 'seed', 'index', 'analyze', 'notices']);
+  assert.deepEqual(state.completed, ['projects', 'seed', 'index']);
   const made = calls.created.filter((c) => c.kind === 'project');
   assert.deepEqual(made.map((p) => [p.key, p.projectTypeKey, p.projectTemplateKey, p.leadAccountId]), [
     ['PAY', 'software', 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic', 'acc-installer'],
     ['SUP', 'customer_service', 'com.atlassian.jcs:customer-service-management', 'acc-installer'],
   ]);
-  const notices = await listNotices(RELEASE_ID);
-  assert.ok(notices.some((n) => n.kind === 'briefing') && notices.filter((n) => n.kind === 'customer').length === 4);
-  assert.ok(notices.every((n) => n.status === 'draft'), 'nothing is sent automatically');
+  assert.equal((await listNotices(RELEASE_ID)).length, 0, 'no notices drafted until someone clicks Draft notices with AI');
   assert.equal(calls.comments.length, sentBefore, 'no replies posted to customers');
 });
 
@@ -283,8 +282,8 @@ test('demo setup: reuses existing demo spaces and resumes after a transient fail
 test('demo setup: after a reinstall, demo issues already in Jira are re-adopted (no duplicates)', async () => {
   resetDb();
   existingDemoIssues.push(
-    { key: 'PAY-1', fields: { summary: 'Overtime multiplier ignored for night shifts', issuelinks: [] } },
-    { key: 'SUP-1', fields: { summary: 'Night shift overtime paid at 1x instead of 1.5x', issuelinks: [{ outwardIssue: { key: 'PAY-1' } }] } },
+    { key: 'PAY-1', fields: { summary: ENGINEERING[0].summary, issuelinks: [] } },
+    { key: 'SUP-1', fields: { summary: TICKETS[0].summary, issuelinks: [{ outwardIssue: { key: 'PAY-1' } }] } },
   );
   const log = await adoptExistingDemoData();
   assert.match(log[0], /Found 2 existing demo items/);
@@ -359,6 +358,14 @@ test('Ripple Lab knows when the demo data is loaded (Load demo data switches off
   assert.equal(await isDemoDataLoaded(), true);
   delete projects.SUP;
   assert.equal(await isDemoDataLoaded(), false, 'a deleted demo space means the data is gone');
+});
+
+test('regression watch shows the bug\'s live status from Jira: open, then fixed', async () => {
+  const [open] = await withBugStatus([{ alertKey: 'PAY-555', tickets: ['SUP-9'], orgs: ['Brightline Logistics'] }]);
+  assert.equal(open.fixed, false);
+  resolved.add('PAY-555');
+  const [fixed] = await withBugStatus([{ alertKey: 'PAY-555', tickets: ['SUP-9'], orgs: ['Brightline Logistics'] }]);
+  assert.equal(fixed.fixed, true, 'closing the bug in Jira is enough; nothing in Ripple has to be updated');
 });
 
 // ---------- run ----------

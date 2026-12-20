@@ -1,5 +1,6 @@
 import { getProject, getVersion } from '../lib/atlassian/jira';
 import { SUPPORT_PROJECT_TYPES } from '../indexing/tickets';
+import { withBugStatus } from '../watch/alert-status';
 import {
   activeWatches, analysedReleaseIds, getImpactSnapshot, getWatch, listAlerts, listClusters, listNotices, listWatchHits,
 } from '../storage/db';
@@ -42,7 +43,7 @@ async function releaseCard(releaseId) {
     totals: snapshot ? snapshot.totals : null,
     briefing: briefing && { summary: briefing.summary, changes: briefing.changes, expect: briefing.expect },
     notices: { customer: counts(notices, 'customer'), live: counts(notices, 'live'), fixed: counts(notices, 'fixed') },
-    alerts: alerts.filter((a) => !a.alertKey.startsWith('pending-')),
+    alerts: await withBugStatus(alerts.filter((a) => !a.alertKey.startsWith('pending-'))),
     clusters: clusters.filter((c) => c.issueKeys.length >= 2),
     // Single reports that may be caused by the release but haven't become an alert yet.
     possible: hits.filter((h) => h.related && !alerted.has(h.issueKey)),

@@ -2,11 +2,8 @@ import { Queue, InvocationError, InvocationErrorCode } from '@forge/events';
 import { createProject, findProject } from '../lib/atlassian/jira';
 import { runAsApp } from '../lib/atlassian/app-context';
 import { runSeedStep } from '../seed/seeder';
-import { RELEASE } from '../seed/demo-data';
 import { reindexSupportTickets } from '../indexing/tickets';
-import { analyzeRelease } from '../impact/engine';
-import { draftNotices } from '../notices/writer';
-import { getAppState, getSeedValue, setAppState } from '../storage/db';
+import { getAppState, setAppState } from '../storage/db';
 import { ensureSchema } from '../storage/schema';
 import { adoptExistingDemoData } from './adopt';
 
@@ -15,15 +12,17 @@ import { adoptExistingDemoData } from './adopt';
  *
  * When Ripple is installed on a fresh site (for example a judge's hackathon site), nobody should
  * have to create Jira spaces or click "Load demo data". The install trigger queues this job, and
- * the job prepares everything so Ripple's pages are full when someone opens them:
+ * the job prepares the demo so Ripple is ready to use when someone opens it:
  *
  *   projects  -> create PAY (company-managed Kanban software) and SUP (Customer Service Management,
  *                or Jira Service Management on a site without CSM)
  *   seed      -> Ripple's fictional demo data (release v4.2, PAY issues, 5 customers, 8 tickets, links);
  *                demo issues already in Jira (e.g. after a reinstall) are re-adopted, never duplicated
  *   index     -> index the seeded customer tickets
- *   analyze   -> analyse release v4.2 (who it affects and why)
- *   notices   -> draft the support briefing and the customer notices (NEVER sent automatically)
+ *
+ * Analysing the release and drafting notices are left to the person: they click "Analyze impact" and
+ * "Draft notices with AI" on the Ripple impact page, so they see Ripple do it (and nothing is ever sent
+ * without them).
  *
  * Why a queue (Forge async events) and not the install trigger itself: the trigger must finish
  * quickly, and right after install the app may not have its permissions yet. A queued job can wait,
@@ -39,7 +38,7 @@ import { adoptExistingDemoData } from './adopt';
 
 export const SETUP_QUEUE = 'ripple-demo-setup';
 const STATE_KEY = 'demo-setup';
-const STEPS = ['projects', 'seed', 'index', 'analyze', 'notices'];
+const STEPS = ['projects', 'seed', 'index'];
 const MAX_RETRIES = 8; // with the 60-120 s waits below, roughly 15 minutes of retrying
 
 /** The two demo spaces. `name` + `projectTypeKey` decide whether an existing project is "ours". */
@@ -193,12 +192,6 @@ async function seedStep(step, log) {
   }
 }
 
-async function releaseId() {
-  const id = await getSeedValue(`version:${RELEASE.name}`);
-  if (!id) throw new Error(`Release ${RELEASE.name} was not seeded yet`);
-  return id;
-}
-
 const STEP_RUNNERS = {
   projects: async (state) => ensureProjects(state.leadAccountId),
   seed: async () => {
@@ -209,17 +202,7 @@ const STEP_RUNNERS = {
   },
   index: async () => {
     const r = await reindexSupportTickets('SUP');
-    return [`Indexed ${r.indexed} of ${r.found} SUP tickets`];
-  },
-  analyze: async () => {
-    const impact = await analyzeRelease({ versionId: await releaseId(), useLlm: true, asApp: true });
-    return [`${impact.release.name}: ${impact.totals.customers} customers affected`];
-  },
-  notices: async () => {
-    const notices = await draftNotices({ versionId: await releaseId(), asApp: true });
-    const drafts = notices.filter((n) => n.status === 'draft').length;
-    const sentEarlier = notices.filter((n) => n.status === 'sent').length;
-    return [`${drafts} drafts ready for review${sentEarlier ? ` (${sentEarlier} sent earlier, kept)` : ''}; nothing was sent`];
+    return [`Indexed ${r.indexed} of ${r.found} SUP tickets. Ready: open PAY > Ripple impact and click Analyze impact`];
   },
 };
 

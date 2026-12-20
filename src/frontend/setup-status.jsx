@@ -12,8 +12,6 @@ const STEP_LABEL = {
   projects: 'creating the PAY and SUP spaces',
   seed: 'loading the fictional demo data',
   index: 'indexing customer tickets',
-  analyze: 'analysing release v4.2',
-  notices: 'drafting the briefing and customer notices',
 };
 
 const useSetupStatus = (pollWhileBusy) => {
@@ -83,8 +81,8 @@ export const SetupPanel = ({ onStatus }) => {
   return (
     <Stack space="space.100">
       <Text>
-        On a fresh site Ripple sets itself up after install: it creates the PAY and SUP spaces, loads the fictional demo data,
-        analyses release v4.2 and drafts the notices (it never sends them). Existing projects are never changed.
+        On a fresh site Ripple sets itself up after install: it creates the PAY and SUP spaces, loads the fictional demo data
+        and indexes the customer tickets. Existing projects are never changed. Then open PAY, Ripple impact, and click Analyze impact.
       </Text>
       <Inline space="space.100" alignBlock="center">
         <Text><Strong>Status:</Strong></Text>

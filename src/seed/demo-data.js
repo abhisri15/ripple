@@ -1,16 +1,17 @@
 /**
- * Fictional demo data for "Acme Payroll" — a payroll software company.
- * All names are invented. Nothing here comes from any real company.
+ * Fictional demo data for "Acme Payroll", a payroll website that companies use to approve overtime,
+ * see timesheets and download payslips. All names are invented. Nothing here comes from any real company.
  *
- * The story it sets up for the Ripple demo:
- *  - Release v4.2 fixes night-shift overtime (good news for some customers),
- *    changes overtime rounding (a behaviour change others need warning about),
- *    and refactors cross-midnight shifts (the risky change behind a later regression).
+ * The story it sets up for the Ripple demo, in plain website terms:
+ *  - Release v4.2 fixes the Approve button for night-shift overtime (good news for some customers),
+ *    shows overtime to the exact minute (a visible change others need a heads-up about),
+ *    and rebuilds the timesheet page for shifts that cross midnight (the risky change behind a later regression).
+ * Ids, customers, products, links and change types are what the demo flow depends on; only the words are for people.
  */
 
 export const RELEASE = {
   name: 'v4.2',
-  description: 'Overtime fixes, minute-level rounding, cross-midnight shift refactor',
+  description: 'Approve button fix for night overtime, overtime to the exact minute, new timesheet page for shifts that cross midnight',
   daysFromNow: 3,
 };
 
@@ -27,40 +28,40 @@ export const ORGS = [
 export const ENGINEERING = [
   {
     id: 'night-ot',
-    summary: 'Overtime multiplier ignored for night shifts',
-    description: 'Night-shift overtime is calculated at 1x instead of 1.5x when the shift starts after 22:00.',
+    summary: 'Approve button does nothing for night shift overtime',
+    description: 'On the Overtime page, clicking Approve on a night shift (one that starts after 10 pm) does nothing, so night overtime never gets paid.',
     area: 'overtime',
     inRelease: true,
     change: 'fix',
   },
   {
     id: 'ot-rounding',
-    summary: 'Round overtime to the nearest minute instead of 15-minute blocks',
-    description: 'Changes overtime rounding from 15-minute blocks to exact minutes. Totals will differ slightly from previous runs.',
+    summary: 'Show overtime to the exact minute instead of 15-minute blocks',
+    description: 'The Overtime page and payslips will show overtime to the exact minute instead of rounding it to 15-minute blocks. Totals may look slightly different from before.',
     area: 'overtime',
     inRelease: true,
     change: 'behaviour',
   },
   {
     id: 'cross-midnight',
-    summary: 'Refactor shift boundary calculation for cross-midnight shifts',
-    description: 'Rewrites how shifts that cross midnight are split between days. Touches weekend and holiday hour allocation.',
+    summary: 'Rebuild the timesheet page for shifts that cross midnight',
+    description: 'Rewrites how the timesheet page splits a shift that crosses midnight between two days. This also changes how weekend and holiday hours are shown.',
     area: 'shifts',
     inRelease: true,
     change: 'risky',
   },
   {
     id: 'holiday-accrual',
-    summary: 'Show holiday pay accrual on payslip',
-    description: 'Add a holiday accrual line to the payslip template.',
+    summary: 'Show holiday balance on the payslip page',
+    description: 'Add a box on the payslip page that shows how many holiday days are left.',
     area: 'holiday-pay',
     inRelease: false,
     change: 'feature',
   },
   {
     id: 'payslip-pdf',
-    summary: 'Speed up payslip PDF generation',
-    description: 'Payslip PDF export takes over 20 seconds for large companies.',
+    summary: 'Make the Download payslip button faster',
+    description: 'Clicking Download payslip takes over 20 seconds for big companies.',
     area: 'payslips',
     inRelease: false,
     change: 'performance',
@@ -73,25 +74,25 @@ export const ENGINEERING = [
  * Tickets without `linkTo` must be found by meaning (signal 2) — that's the Matcher's job.
  */
 export const TICKETS = [
-  { id: 't1', org: 'Brightline Logistics', summary: 'Night shift overtime paid at 1x instead of 1.5x', description: 'Our night crew was paid normal rate for overtime on the last payroll run.', linkTo: 'night-ot' },
-  { id: 't2', org: 'Summit Staffing', summary: 'Our night crew overtime looks wrong on the last run', description: 'Several warehouse staff on nights say their overtime is missing the premium.', linkTo: 'night-ot' },
-  { id: 't3', org: 'Kestrel Retail', summary: 'Overtime for overnight staff is too low', description: 'Staff who work overnight in our stores are getting less overtime than expected.' },
-  { id: 't4', org: 'Brightline Logistics', summary: 'Overtime rounding in 15 minute blocks is confusing managers', description: 'Managers cannot reconcile overtime because it rounds to 15 minutes.', linkTo: 'ot-rounding' },
-  { id: 't5', org: 'Harbor Health Clinics', summary: 'Can overtime be calculated to the exact minute?', description: 'Our nurses want overtime paid for the exact minutes worked.' },
-  { id: 't6', org: 'Orchid Hotels', summary: 'Holiday pay accrual not visible on payslip', description: 'Employees cannot see how much holiday pay they have accrued.', linkTo: 'holiday-accrual' },
-  { id: 't7', org: 'Summit Staffing', summary: 'Payslip PDF takes forever to download', description: 'Downloading payslips for 2,000 staff times out.', linkTo: 'payslip-pdf' },
-  { id: 't8', org: 'Kestrel Retail', summary: 'Shift crossing midnight is split oddly in the timesheet', description: 'A 22:00 to 06:00 shift shows hours on the wrong day.' },
+  { id: 't1', org: 'Brightline Logistics', summary: 'Approve button not working for night shift overtime', description: 'Our managers click Approve on night shift overtime and nothing happens.', linkTo: 'night-ot' },
+  { id: 't2', org: 'Summit Staffing', summary: 'Cannot approve overtime for our night team', description: 'The Approve button on the Overtime page does nothing for our night workers.', linkTo: 'night-ot' },
+  { id: 't3', org: 'Kestrel Retail', summary: 'Overtime for overnight staff stays pending', description: 'Overtime for staff who work overnight in our stores never gets approved. Clicking the button changes nothing.' },
+  { id: 't4', org: 'Brightline Logistics', summary: 'Overtime page rounds to 15 minutes and confuses managers', description: 'Our managers cannot match overtime on the website because it is rounded to 15-minute blocks.', linkTo: 'ot-rounding' },
+  { id: 't5', org: 'Harbor Health Clinics', summary: 'Can the website show overtime to the exact minute?', description: 'Our nurses want to see the exact minutes they worked, not rounded blocks.' },
+  { id: 't6', org: 'Orchid Hotels', summary: 'Holiday balance missing on the payslip page', description: 'Staff cannot see how many holiday days they have left when they open their payslip.', linkTo: 'holiday-accrual' },
+  { id: 't7', org: 'Summit Staffing', summary: 'Download payslip button takes forever', description: 'Clicking Download payslip for 2,000 staff spins and then times out.', linkTo: 'payslip-pdf' },
+  { id: 't8', org: 'Kestrel Retail', summary: 'Night shift shows on the wrong day in the timesheet', description: 'A shift from 10 pm to 6 am appears on the wrong day on the timesheet page.' },
 ];
 
 /**
  * Phase 3 demo: tickets that arrive AFTER v4.2 is released.
- * a1 + a2 describe a side effect of PAY-3 (cross-midnight refactor) from two customers, one a key account.
+ * a1 + a2 describe a side effect of PAY-3 (the new timesheet page) from two customers, one a key account.
  * a3 + a4 have nothing to do with v4.2's changes, but two customers report the same thing:
  * Ripple groups them as an "emerging issue" instead of blaming the release.
  */
 export const AFTERSHOCK = [
-  { id: 'a1', org: 'Brightline Logistics', summary: 'Holiday hours lost on overnight shift since the update', description: 'Since the new version, a night shift that starts at 21:00 on a public holiday loses its holiday hours after midnight. Drivers are underpaid for the holiday.' },
-  { id: 'a2', org: 'Kestrel Retail', summary: 'Saturday night hours now counted on Sunday after update', description: 'Since this week\'s update, hours for shifts starting Saturday 22:00 are all counted on Sunday, so weekend rates are wrong on the timesheet.' },
-  { id: 'a3', org: 'Orchid Hotels', summary: 'Payslip CSV export is missing columns', description: 'The monthly payslip CSV export no longer includes the cost centre and employee ID columns our finance team needs.' },
-  { id: 'a4', org: 'Summit Staffing', summary: 'Cost centre column gone from payslip CSV export', description: 'Our payslip CSV export for finance is missing the cost centre column this month, so we cannot reconcile payroll.' },
+  { id: 'a1', org: 'Brightline Logistics', summary: 'Holiday hours missing for night shifts since the update', description: 'Since the new version, the timesheet page drops the holiday hours after midnight for night shifts that start on a public holiday. Our drivers are underpaid.' },
+  { id: 'a2', org: 'Kestrel Retail', summary: 'Saturday night shift now shows on Sunday after the update', description: 'Since this week\'s update, the timesheet page puts all hours of a shift that starts Saturday at 10 pm on Sunday, so weekend pay is wrong.' },
+  { id: 'a3', org: 'Orchid Hotels', summary: 'Export to Excel button does nothing on the Reports page', description: 'Since this month, clicking Export to Excel on the Reports page does nothing. Our finance team needs the file.' },
+  { id: 'a4', org: 'Summit Staffing', summary: 'Reports page Export button not working', description: 'The Export to Excel button on the Reports page does not download anything, so we cannot send the report to finance.' },
 ];

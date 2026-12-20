@@ -1,13 +1,15 @@
 modules:
   # ---------- UI ----------
-  jira:issuePanel:
-    - key: ripple-issue-panel
+  # Ripple on every work item: a panel on the right of the issue view whose button reads "Ripple".
+  # (The issue-panel module only shows an icon with no name, which people couldn't recognise.)
+  jira:issueContext:
+    - key: ripple-issue-context
       resource: issue-panel
       resolver:
         function: resolver
       render: native
       title: Ripple
-      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+      label: Ripple
   jira:projectPage:
     - key: ripple-release-impact
       resource: release-impact
