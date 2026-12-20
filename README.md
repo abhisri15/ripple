@@ -125,5 +125,3 @@ forge logs -e <your-env>
 - After v4.2 is released, PAY-1 to PAY-3 disappear from the PAY board. That's Jira's default Kanban sub-filter, which hides work from released versions ([JRACLOUD-78611](https://jira.atlassian.com/browse/JRACLOUD-78611)). They're still under **Releases > v4.2**.
 
 All demo data is fictional.
-
-Made by Team Ripple (Abhikalp, Hemant and Laxman) for Codegeist 2026.
