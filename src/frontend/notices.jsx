@@ -139,7 +139,13 @@ const NoticeCard = ({ notice, onChange }) => {
   );
 };
 
-export const NoticesSection = ({ release }) => {
+/**
+ * Notices for one release.
+ *  - Before release (default): "Draft notices with AI", the support briefing, one notice per affected customer.
+ *  - After release (`after`): the notes Ripple drafts by itself: "It's live" when the release goes live,
+ *    "It's fixed" when a regression bug it opened is closed. Same approve-and-send flow.
+ */
+export const NoticesSection = ({ release, after = false }) => {
   const [notices, setNotices] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -159,22 +165,29 @@ export const NoticesSection = ({ release }) => {
   const replace = (updated) => setNotices((list) => list.map((n) => (n.id === updated.id ? updated : n)));
 
   if (!notices && !error) return <Spinner label="Loading notices" />;
-  const briefing = (notices || []).find((n) => n.kind === 'briefing');
-  // Pre-release notices plus, once the release is live, the "it's live" notes (kind 'live').
-  const customerNotices = (notices || []).filter((n) => n.kind !== 'briefing');
+  const briefing = after ? null : (notices || []).find((n) => n.kind === 'briefing');
+  const kinds = after ? ['live', 'fixed'] : ['customer'];
+  const shown = (notices || []).filter((n) => kinds.includes(n.kind));
 
   return (
     <Stack space="space.200">
-      <Heading as="h3">Tell people: briefing and customer notices</Heading>
-      <Inline space="space.200" alignBlock="center">
-        <LoadingButton appearance={briefing ? 'default' : 'primary'} isLoading={busy} onClick={draft}>
-          {briefing ? 'Re-draft with AI' : 'Draft notices with AI'}
-        </LoadingButton>
-        <Text><Em>Drafts only. Each notice needs your approval before the customer sees it. Sent notices are never re-drafted.</Em></Text>
-      </Inline>
+      {!after && (
+        <Inline space="space.200" alignBlock="center">
+          <LoadingButton appearance={briefing ? 'default' : 'primary'} isLoading={busy} onClick={draft}>
+            {briefing ? 'Re-draft with AI' : 'Draft notices with AI'}
+          </LoadingButton>
+          <Text><Em>Drafts only: nothing reaches a customer until you click Approve & send. Sent notices are kept.</Em></Text>
+        </Inline>
+      )}
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {!after && !briefing && !busy && (
+        <Text><Em>No drafts yet. One click writes a briefing for your support team and a notice for each affected customer.</Em></Text>
+      )}
       {briefing && <Briefing b={briefing} />}
-      {customerNotices.map((n) => <NoticeCard key={`${n.id}:${n.status}:${n.subject}`} notice={n} onChange={replace} />)}
+      {shown.map((n) => <NoticeCard key={`${n.id}:${n.status}:${n.subject}`} notice={n} onChange={replace} />)}
+      {after && shown.length === 0 && (
+        <Text><Em>None yet. Ripple drafts "It's live" notes when the release goes live, and "It's fixed" notes when a regression bug is closed.</Em></Text>
+      )}
     </Stack>
   );
 };

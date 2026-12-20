@@ -39,11 +39,15 @@ const ReleaseCard = ({ r }) => {
           {r.totals && <Text>{r.totals.customers} customers affected · {r.totals.keyAccounts} key accounts</Text>}
         </Inline>
 
-        {r.alerts.map((a) => (
-          <SectionMessage key={a.id} appearance="error" title={`Regression: ${a.alertKey} (likely ${a.change})`}>
+        {r.alerts.map((a) => (a.fixed ? (
+          <SectionMessage key={a.id} appearance="success" title={`Fixed: ${a.alertKey} (regression from ${a.change})`}>
+            <Text>Engineering closed it. It was reported by {a.orgs.join(', ')} on {a.tickets.join(', ')}; "It's fixed" replies for them are drafted, waiting for approval.</Text>
+          </SectionMessage>
+        ) : (
+          <SectionMessage key={a.id} appearance="error" title={`Regression: ${a.alertKey} (likely ${a.change}) · ${a.bugStatus}`}>
             <Text>Reported by {a.orgs.join(', ')} on {a.tickets.join(', ')}. Engineering has the bug; reply to these customers that it is being worked on.</Text>
           </SectionMessage>
-        ))}
+        )))}
         {r.clusters.map((c) => (
           <SectionMessage key={c.id} appearance="warning" title={`Emerging issue: ${c.issueKeys.length} customers`}>
             <Text>"{c.label}" ({c.issueKeys.join(', ')}). Not explained by this release. Handle as a group.</Text>

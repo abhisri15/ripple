@@ -26,6 +26,10 @@ const SYNONYMS = {
   slow: 'speed', forever: 'speed', faster: 'speed', timeout: 'speed', times: 'speed',
   premium: 'multiplier', rate: 'multiplier',
   split: 'split', splitting: 'split', splits: 'split',
+  // Website words: the same action written different ways.
+  approved: 'approve', approving: 'approve', approval: 'approve', approves: 'approve',
+  clicking: 'click', clicked: 'click', clicks: 'click',
+  buttons: 'button', pages: 'page', days: 'day',
 };
 
 /** Lower-case, split into words, drop filler words, crude stemming, map synonyms. */

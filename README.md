@@ -14,9 +14,9 @@ It runs entirely on Atlassian: UI Kit screens, Forge SQL storage, Forge LLM (Cla
 
 | Phase | What happens | Where you see it |
 | --- | --- | --- |
-| **Find** | For a release, Ripple combines 3 signals per customer: tickets **linked** to its changes, tickets it **finds by meaning** (keyword shortlist + LLM judge), and which customers **use the product** each change touches. Customers are grouped into *waiting for this*, *behaviour change* and *at risk*, with key accounts weighted higher. | **Ripple impact** page in the engineering space sidebar, issue panel, Rovo |
-| **Tell** | The LLM drafts one plain-English notice per customer (good news + heads-ups, never internal keys or risk) and a support briefing (each change in customer words, what to say, who to expect). A person edits and approves each notice; Ripple posts it as a public reply on the customer's tickets. | Ripple impact page, issue panel on tickets, Rovo |
-| **Watch** | When the release is marked **Released** in Jira, Ripple starts a 7-day watch, drafts "it's live" notes for waiting customers, and judges every new ticket: is it caused by something we just shipped? Two customers (or one key account) with the same suspected cause opens a **"Possible regression"** bug in the engineering space, assigned to the change's owner (High priority for key accounts) and linked to the change and the tickets. Look-alike tickets that no change explains are grouped as an **emerging issue**. | After release section, issue panel, the new bug, Rovo |
+| **Find** | For a release, Ripple combines 3 signals per customer: tickets **linked** to its changes, tickets it **finds by meaning** (keyword shortlist + LLM judge), and which customers **use the product** each change touches. Customers are grouped into *waiting for this*, *behaviour change* and *at risk*, with key accounts weighted higher. | **Ripple impact** page (Before release tab) in the engineering space sidebar, **Ripple** panel on each work item, Rovo |
+| **Tell** | The LLM drafts one plain-English notice per customer (good news + heads-ups, never internal keys or risk) and a support briefing (each change in customer words, what to say, who to expect). A person edits and approves each notice; Ripple posts it as a public reply on the customer's tickets. | Ripple impact page, **Ripple** panel on tickets, Rovo |
+| **Watch** | When the release is marked **Released** in Jira, Ripple starts a 7-day watch, drafts "it's live" notes for waiting customers, and judges every new ticket: is it caused by something we just shipped? Two customers (or one key account) with the same suspected cause opens a **"Possible regression"** bug in the engineering space, assigned to the change's owner (High priority for key accounts) and linked to the change and the tickets. Look-alike tickets that no change explains are grouped as an **emerging issue**. | Ripple impact page (After release tab), **Ripple** panel, the new bug, Rovo |
 | **Close the loop** | When engineering resolves a regression bug Ripple raised, Ripple drafts an "it's fixed" note for every customer who reported it and tells their agents. | Notices on the Ripple impact page, internal notes on tickets |
 
 Inside a **service space** (like SUP) the same Ripple page becomes the **support home**: every release Ripple knows about, live ones first, with the briefing, the customers to expect, regression alerts, emerging issues and how many notices went out.
@@ -27,7 +27,7 @@ The **Ripple** Rovo agent answers "Which customers are affected by v4.2?", "What
 
 ```
 Jira PAY space ──┐                                   ┌─> Ripple impact page (jira:projectPage)
-CSM SUP space ───┤   Ripple Forge app                ├─> Ripple issue panel (jira:issuePanel)
+CSM SUP space ───┤   Ripple Forge app                ├─> Ripple panel on work items (jira:issueContext)
 Teamwork Graph ──┼─> indexer · impact engine ·       ├─> Ripple agent (rovo:agent) + MCP tools (rovo:mcp)
 Jira events ─────┘   notice writer · watcher         └─> Ripple Lab (jira:adminPage)
                      Forge SQL (12 tables) · Forge LLM
@@ -75,18 +75,19 @@ forge install --demo-site        # choose Jira; approve the permissions (incl. c
 
 **No manual setup needed.** About two minutes after install, Ripple prepares the demo by itself:
 it creates the **PAY** ("Payroll Engine", company-managed Kanban) and **SUP** ("Acme Support",
-Customer Service Management, or Jira Service Management on a site without it) spaces, loads the fictional demo data, analyses release v4.2 and drafts the
-support briefing and customer notices. Nothing is sent to anyone automatically. Progress shows as a banner on
+Customer Service Management, or Jira Service Management on a site without it) spaces, loads the fictional demo data and
+indexes the customer tickets. Analysing the release and drafting notices wait for you to click, so you see Ripple do it,
+and nothing is ever sent to anyone automatically. Progress shows as a banner on
 the Ripple page and under **Jira settings > Apps > Ripple Lab > Demo setup**. Ripple never changes existing
 projects: if PAY or SUP is already taken by a different project, setup stops and explains why.
 A project you deleted keeps its key while it sits in Jira's trash, so delete it permanently first.
 
 Then try it:
 
-1. **PAY > Ripple impact** (sidebar): the v4.2 analysis is already there. Read the drafted notices and **Approve & send** one.
-2. **SUP > Ripple impact**: the support home (briefing, customers to expect).
+1. **PAY > Ripple impact** (sidebar) > **Before release**: click **Analyze impact** (about 10 seconds), then **Draft notices with AI**. Edit a notice and **Approve & send** it.
+2. **SUP > Ripple impact**: the support home (briefing, customers to expect). Open a SUP ticket and click **Ripple** on the right.
 3. **Ask Rovo > change agent > Ripple** and try the conversation starters.
-4. **Phase 3**: in PAY, open release v4.2 and click **Release**. Then in Ripple Lab click **Simulate post-release tickets** (4 tickets: 2 regressions, 2 look-alikes) and look at **After release**, the new bug in PAY, and the support home.
+4. **Phase 3**: in PAY, open release v4.2 and click **Release**. Then in Ripple Lab click **Simulate post-release tickets** (4 tickets: 2 regressions, 2 look-alikes) and look at the **After release** tab (click **Refresh**), the new bug in PAY, and the support home.
 5. **Close the loop**: move the new regression bug to Done. "It's fixed" drafts appear in the notices list.
 6. **Ripple Lab > Reset demo** puts everything back to "before the release" to run it again.
 
